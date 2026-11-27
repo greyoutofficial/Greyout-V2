@@ -1,0 +1,340 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_database/firebase_database.dart';
+import '../services/guest_helper.dart';
+import '../services/database_service.dart';
+import '../services/presence_service.dart';
+import '../theme/app_colors.dart';
+import '../theme/nb_design_system.dart';
+import '../widgets/neo_brutalist_leaf_icon.dart';
+
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Design tokens
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+class _N {
+  _N._();
+  static Color get scaffoldBg => AppColors.background;
+}
+
+/// Main shell with bottom navigation â€” redesigned with glassmorphic nav
+class MainShell extends StatefulWidget {
+  final Widget child;
+  const MainShell({super.key, required this.child});
+  @override
+  State<MainShell> createState() => _MainShellState();
+}
+
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
+  final _presenceService = PresenceService();
+  bool _isGuest = false;
+
+  final _tabPaths = ['/', '/vent', '/heart', '/profile'];
+  final _tabLabels = ['FEED', 'VENT', 'ATRIUM', 'PROFILE'];
+  final _tabIcons = [
+    Icons.local_fire_department_rounded,
+    Icons.auto_awesome_rounded,
+    Icons.favorite_rounded,
+    Icons.person_rounded,
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _recordDailyEntry();
+    _trySetupPresence();
+    _checkGuestStatus();
+  }
+
+  void _checkGuestStatus() {
+    GuestHelper.isGuest().then((val) {
+      if (mounted) setState(() => _isGuest = val);
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _presenceService.setInactive();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _recordDailyEntry();
+        _trySetupPresence();
+        break;
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+      case AppLifecycleState.hidden:
+        // App went to background or was closed â†’ mark inactive
+        _presenceService.setInactive();
+        break;
+      default:
+        break;
+    }
+  }
+
+  Future<void> _recordDailyEntry() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        final isGuest = await GuestHelper.isGuest();
+        if (!isGuest) {
+          await DatabaseService().recordDailyActivity(user.uid);
+        }
+      }
+    } catch (e) {
+    }
+  }
+
+  void _trySetupPresence() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    FirebaseDatabase.instance
+        .ref('Users/$uid/anonymousName')
+        .get()
+        .then((snap) {
+      if (snap.exists && snap.value != null) {
+        _presenceService.setupPresence();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _N.scaffoldBg,
+      // Theme-aware scaffold
+      extendBody: true,
+      body: widget.child,
+      bottomNavigationBar: _buildBottomNav(),
+    );
+  }
+
+  Color _tabActiveColor(int index) {
+    switch (index) {
+      case 0:
+        return NB.accentLimeInk;
+      case 1:
+        return NB.accentLimeInk;
+      case 2:
+        return NB.accentPinkInk;
+      case 3:
+        return NB.accentLimeInk;
+      default:
+        return NB.accentLimeInk;
+    }
+  }
+
+  int _calculateSelectedIndex(BuildContext context) {
+    try {
+      final location = GoRouterState.of(context).matchedLocation;
+      if (location.startsWith('/vent')) return 1;
+      if (location.startsWith('/heart')) return 2;
+      if (location.startsWith('/profile')) return 3;
+    } catch (_) {}
+    return 0; // '/' (Feed)
+  }
+
+  Widget _buildBottomNav() {
+    final bottomPad = MediaQuery.of(context).padding.bottom;
+    final selectedIndex = _calculateSelectedIndex(context);
+    return SizedBox(
+      height: 82 + bottomPad,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.bottomCenter,
+        children: [
+          Container(
+            height: 68 + bottomPad,
+            padding: EdgeInsets.only(bottom: bottomPad),
+            decoration: BoxDecoration(
+              color: NB.surfaceLowest,
+              border: Border(
+                top: BorderSide(color: NB.surfaceHigh, width: 1.5),
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: NB.borderBlack,
+                  offset: Offset(0, -3),
+                  blurRadius: 0,
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Expanded(child: _navItem(0, selectedIndex)),
+                Expanded(child: _navItem(1, selectedIndex)),
+                const SizedBox(width: 72),
+                Expanded(child: _navItem(2, selectedIndex)),
+                Expanded(child: _navItem(3, selectedIndex)),
+              ],
+            ),
+          ),
+          Positioned(
+            top: 0,
+            child: _buildFab(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _navItem(int index, int selectedIndex) {
+    final isActive = selectedIndex == index;
+    final activeColor = _tabActiveColor(index);
+    return GestureDetector(
+      onTap: () => _onTabTapped(index, selectedIndex),
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        height: double.infinity,
+        alignment: Alignment.center,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            index == 1
+                ? NeoBrutalistLeafIcon(
+                    size: 22,
+                    color: isActive ? activeColor : NB.textHint,
+                  )
+                : Icon(
+                    _tabIcons[index],
+                    size: 22,
+                    color: isActive ? activeColor : NB.textHint,
+                  ),
+            const SizedBox(height: 4),
+            Text(
+              _tabLabels[index],
+              style: NB.mono(
+                size: 10,
+                color: isActive ? activeColor : NB.textHint,
+                weight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFab() {
+    return NBPressable(
+      onTap: () => _guardedNavigate(context, '/add-post'),
+      child: Container(
+        width: 58,
+        height: 58,
+        decoration: BoxDecoration(
+          color: NB.acidLime,
+          shape: BoxShape.circle,
+          border: Border.all(color: NB.borderBlack, width: 3),
+          boxShadow: NB.shadow,
+        ),
+        child: const Icon(Icons.add_rounded, size: 30, color: NB.deepBlack),
+      ).animate().scale(
+        delay: 220.ms,
+        duration: 320.ms,
+        curve: Curves.elasticOut,
+      ),
+    );
+  }
+
+  void _onTabTapped(int index, int selectedIndex) {
+    HapticFeedback.lightImpact();
+    if (index == selectedIndex) return;
+
+    if (_isGuest && index > 0) {
+      _showGuestDialog();
+      return;
+    }
+
+    // Direct, single-click instant navigation
+    context.go(_tabPaths[index]);
+  }
+
+  Future<void> _guardedNavigate(BuildContext ctx, String path) async {
+    final router = GoRouter.of(ctx);
+    final isGuest = await GuestHelper.isGuest();
+    if (isGuest && mounted) { _showGuestDialog(); return; }
+    if (mounted) router.push(path);
+  }
+
+  void _showGuestDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: NB.cardDecoration(
+            bg: NB.card,
+            borderColor: NB.borderBlack,
+            borderWidth: 3,
+            boxShadow: NB.shadowLg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: NB.acidYellow,
+                      borderRadius: NB.radiusXs,
+                      border: Border.all(color: NB.borderBlack, width: 2),
+                    ),
+                    child: const Icon(Icons.lock_rounded, color: NB.deepBlack, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  Text('feature locked', style: NB.heading(size: 20)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Text(
+                'Create an account to unlock this feature. As a guest, you can only browse the feed.',
+                style: NB.body(size: 14),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(
+                        'not now',
+                        style: NB.label(color: NB.textSecondary),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: NBButton(
+                      label: 'sign up →',
+                      bg: NB.electricPurple,
+                      height: 44,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        GuestHelper.clearGuestMode();
+                        context.go('/auth');
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

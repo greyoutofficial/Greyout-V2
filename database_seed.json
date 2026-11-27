@@ -1,0 +1,114 @@
+{
+  "Colleges": {
+    "1": { "name": "Open Community", "id": "open_community" },
+    "2": { "name": "IIT Bombay", "id": "iit_bombay" },
+    "3": { "name": "IIT Delhi", "id": "iit_delhi" },
+    "4": { "name": "IIT Madras", "id": "iit_madras" },
+    "5": { "name": "BITS Pilani", "id": "bits_pilani" },
+    "6": { "name": "VNIT Nagpur", "id": "vnit_nagpur" },
+    "7": { "name": "NIT Trichy", "id": "nit_trichy" },
+    "8": { "name": "DTU Delhi", "id": "dtu_delhi" },
+    "9": { "name": "AIIMS New Delhi", "id": "aiims_delhi" }
+  },
+  "Groups": {
+    "all_campuses": {
+      "groupId": "all_campuses",
+      "groupName": "All Campuses Lounge",
+      "collegeName": "Open Community",
+      "noOfMembers": 1,
+      "members": ["system"]
+    },
+    "venting_space": {
+      "groupId": "venting_space",
+      "groupName": "Late Night Venting",
+      "collegeName": "Open Community",
+      "noOfMembers": 1,
+      "members": ["system"]
+    },
+    "academic_talk": {
+      "groupId": "academic_talk",
+      "groupName": "Academic & Career Pressure",
+      "collegeName": "Open Community",
+      "noOfMembers": 1,
+      "members": ["system"]
+    }
+  },
+  "Posts": {
+    "welcome_post": {
+      "postId": "welcome_post",
+      "senderId": "system",
+      "senderName": "Greyout Node",
+      "textContent": "Welcome to Greyout. Connect anonymously, vent freely, and talk safely.",
+      "timestamp": 1732557600000,
+      "no_of_likes": 1,
+      "collegeName": "Open Community",
+      "tag": "Just Want to Talk"
+    }
+  },
+  "Users": {
+    "_schema_template": {
+      "userId": "TEMPLATE_USER_ID",
+      "displayName": "Campus Student",
+      "email": "student@college.edu.in",
+      "collegeName": "Open Community",
+      "collegeId": "open_community",
+      "verificationStatus": "verified",
+      "atriumStatus": "none",
+      "isBanned": false,
+      "isActive": false,
+      "xp": 0,
+      "behaviourRating": {
+        "rating": 5.0,
+        "reviewsCount": 0
+      }
+    }
+  },
+  "Sessions": {
+    "_schema_template": {
+      "sessionId": "TEMPLATE_SESSION_ID",
+      "category": "Just Want to Talk",
+      "status": "closed",
+      "user1Id": "system",
+      "user2Id": "system",
+      "messages": {
+        "msg_1": {
+          "message": "Welcome to anonymous chat",
+          "senderId": "system",
+          "timestamp": 1732557600000
+        }
+      }
+    }
+  },
+  "ConnectionRequests": {
+    "_schema_template": {
+      "pairKey": "user1_user2",
+      "senderId": "system",
+      "receiverId": "system",
+      "status": "pending"
+    }
+  },
+  "Notifications": {
+    "_schema_template": {
+      "title": "Welcome",
+      "body": "Welcome to Greyout!",
+      "read": true,
+      "timestamp": 1732557600000
+    }
+  },
+  "Reports": {
+    "Posts": {
+      "_schema_template": {
+        "postId": "welcome_post",
+        "reason": "Test report",
+        "timestamp": 1732557600000
+      }
+    },
+    "Users": {
+      "_schema_template": {
+        "userId": "system",
+        "reason": "Test report",
+        "timestamp": 1732557600000
+      }
+    }
+  }
+}

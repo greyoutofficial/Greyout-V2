@@ -1,0 +1,41 @@
+{
+  "rules": {
+    ".read": true,
+    ".write": true,
+    "Users": {
+      ".indexOn": ["email", "collegeName", "isActive", "verificationStatus"]
+    },
+    "Posts": {
+      ".indexOn": ["senderId", "collegeName", "timestamp", "tag"]
+    },
+    "Comments": {
+      ".indexOn": ["postId", "timestamp"]
+    },
+    "Replys": {
+      ".indexOn": ["commentId", "timestamp"]
+    },
+    "Sessions": {
+      ".indexOn": ["user1Id", "user2Id", "status", "category", "createdAt", "members/0", "members/1", "sessionInitiatorId", "receiverId"],
+      "$sessionId": {
+        "messages": {
+          ".indexOn": ["time", "timestamp"]
+        }
+      }
+    },
+    "Notifications": {
+      ".indexOn": ["intendedFor", "timestamp", "isRead"]
+    },
+    "ConnectionRequests": {
+      ".indexOn": ["senderId", "receiverId", "status", "timestamp"]
+    },
+    "Logs": {
+      ".indexOn": ["user_date"]
+    },
+    "Colleges": {
+      ".indexOn": ["name"]
+    },
+    "Groups": {
+      ".indexOn": ["collegeName"]
+    }
+  }
+}

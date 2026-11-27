@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Greyout // Verify Campus Identity</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Space+Grotesk:wght@600;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background-color: #0A0A0E;
+      background-image: 
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 30px 30px;
+      color: #FFFFFF;
+      font-family: 'Space Grotesk', -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .card {
+      background: #14141C;
+      border: 3px solid #000000;
+      outline: 2px solid #2B2B3D;
+      box-shadow: 8px 8px 0px #A855F7;
+      border-radius: 12px;
+      width: 100%;
+      max-width: 440px;
+      padding: 32px 24px;
+      text-align: center;
+      position: relative;
+    }
+
+    .top-pill {
+      display: inline-block;
+      background: #CCFF00;
+      color: #000000;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 6px 14px;
+      border: 2px solid #000000;
+      border-radius: 20px;
+      box-shadow: 3px 3px 0px #000000;
+      margin-bottom: 24px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .logo-container {
+      margin-bottom: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .logo-box {
+      width: 68px;
+      height: 68px;
+      background: #000000;
+      border: 2.5px solid #CCFF00;
+      border-radius: 12px;
+      box-shadow: 4px 4px 0px #CCFF00;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .logo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 12px;
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      color: #9E9EB2;
+      line-height: 1.5;
+      margin-bottom: 28px;
+    }
+
+    .info-box {
+      background: #0B0B0F;
+      border: 2px solid #2B2B3D;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 24px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      color: #CCFF00;
+      word-break: break-all;
+    }
+
+    .btn {
+      display: block;
+      width: 100%;
+      background: #CCFF00;
+      color: #000000;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 15px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      padding: 16px 20px;
+      border: 2.5px solid #000000;
+      border-radius: 8px;
+      box-shadow: 4px 4px 0px #000000;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s ease-in-out;
+    }
+
+    .btn:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 6px 6px 0px #000000;
+    }
+
+    .btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0px #000000;
+    }
+
+    .btn-secondary {
+      background: #A855F7;
+      color: #FFFFFF;
+      margin-top: 14px;
+    }
+
+    .footer-note {
+      margin-top: 24px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: #6C6C82;
+    }
+
+    .success-icon {
+      font-size: 48px;
+      color: #CCFF00;
+      margin-bottom: 12px;
+    }
+
+    .error-icon {
+      font-size: 48px;
+      color: #FF4757;
+      margin-bottom: 12px;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 20px;
+      height: 20px;
+      border: 3px solid rgba(0,0,0,0.3);
+      border-radius: 50%;
+      border-top-color: #000;
+      animation: spin 0.8s ease-in-out infinite;
+      vertical-align: middle;
+      margin-right: 8px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card" id="card">
+    <div class="top-pill">✦ 100% ANONYMOUS • SAFE NODE</div>
+
+    <div class="logo-container">
+      <div class="logo-box">
+        <img src="/logo.png" alt="Greyout" onerror="this.style.display='none'; document.getElementById('alt-logo').style.display='block';">
+        <span id="alt-logo" style="display:none; font-family:'JetBrains Mono'; font-weight:800; font-size:24px; color:#CCFF00;">G</span>
+      </div>
+    </div>
+
+    <!-- INITIAL STATE -->
+    <div id="state-prompt">
+      <h1>Verify Email</h1>
+      <p class="subtitle">Secure your campus account and unlock anonymous confessions, Atrium, and campus feeds.</p>
+
+      <button class="btn" id="verify-btn" onclick="performVerification()">
+        Complete Verification ➔
+      </button>
+    </div>
+
+    <!-- VERIFYING STATE -->
+    <div id="state-loading" style="display: none;">
+      <h1>Authenticating</h1>
+      <p class="subtitle">Syncing verification with your campus identity node...</p>
+      <button class="btn" disabled style="opacity: 0.8;">
+        <span class="spinner"></span> Verifying...
+      </button>
+    </div>
+
+    <!-- SUCCESS STATE -->
+    <div id="state-success" style="display: none;">
+      <div class="success-icon">✓</div>
+      <h1 style="color: #CCFF00;">Email Verified!</h1>
+      <p class="subtitle">Your campus node is activated. You can now return to the Greyout app and sign in.</p>
+      <a href="greyout://auth" class="btn">
+        Open Greyout App ➔
+      </a>
+    </div>
+
+    <!-- ERROR STATE -->
+    <div id="state-error" style="display: none;">
+      <div class="error-icon">✕</div>
+      <h1 style="color: #FF4757;">Verification Failed</h1>
+      <p class="subtitle" id="error-message">This verification link is invalid or has already been used.</p>
+      <button class="btn btn-secondary" onclick="window.location.reload()">
+        Try Again
+      </button>
+    </div>
+
+    <div class="footer-note">
+      GREYOUT V2.0 // ZERO LOGS // ENCRYPTED
+    </div>
+  </div>
+
+  <script>
+    const API_KEY = "AIzaSyAIQgBS3Li92p6JijGSefLmun5cGBoEQlg";
+
+    function getParam(name) {
+      const urlParams = new URLSearchParams(window.location.search);
+      return urlParams.get(name);
+    }
+
+    const oobCode = getParam('oobCode');
+    const mode = getParam('mode');
+
+    // Auto-verify if requested
+    async function performVerification() {
+      if (!oobCode) {
+        showError("Invalid link. Missing security token.");
+        return;
+      }
+
+      showLoading();
+
+      try {
+        const response = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:update?key=${API_KEY}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ oobCode: oobCode })
+        });
+
+        const data = await response.json();
+
+        if (response.ok) {
+          showSuccess();
+        } else {
+          const err = data.error?.message || "Unknown error";
+          if (err === "EXPIRED_OOB_CODE") {
+            showError("This link has expired. Please request a new verification link from the app.");
+          } else if (err === "INVALID_OOB_CODE") {
+            showError("This link is invalid or your email has already been verified.");
+          } else {
+            showError("Verification error: " + err);
+          }
+        }
+      } catch (e) {
+        showError("Network error. Please check your connection and try again.");
+      }
+    }
+
+    function showLoading() {
+      document.getElementById('state-prompt').style.display = 'none';
+      document.getElementById('state-loading').style.display = 'block';
+      document.getElementById('state-success').style.display = 'none';
+      document.getElementById('state-error').style.display = 'none';
+    }
+
+    function showSuccess() {
+      document.getElementById('state-prompt').style.display = 'none';
+      document.getElementById('state-loading').style.display = 'none';
+      document.getElementById('state-success').style.display = 'block';
+      document.getElementById('state-error').style.display = 'none';
+      document.getElementById('card').style.boxShadow = '8px 8px 0px #CCFF00';
+    }
+
+    function showError(msg) {
+      document.getElementById('state-prompt').style.display = 'none';
+      document.getElementById('state-loading').style.display = 'none';
+      document.getElementById('state-success').style.display = 'none';
+      document.getElementById('state-error').style.display = 'block';
+      document.getElementById('error-message').textContent = msg;
+      document.getElementById('card').style.boxShadow = '8px 8px 0px #FF4757';
+    }
+  </script>
+</body>
+</html>
