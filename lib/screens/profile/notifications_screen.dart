@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../models/notification_model.dart';
 import '../../models/search_request_model.dart';
@@ -189,23 +188,29 @@ class _NotificationsScreenState extends State<NotificationsScreen>
 
       // Notify the sender that their request was declined
       if (request.senderId != null) {
-        final notifRef = _fbDb
-            .ref('Notifications')
-            .child(request.senderId!)
-            .push();
+        final declinerName = request.receiverAnonymousName ?? 'Anonymous';
+        final notifRef = _fbDb.ref('Notifications').push();
         await notifRef.set({
           'notificationId': notifRef.key,
           'type': 'connect_rejected',
           'title': 'Request Declined',
-          'body':
-              '${request.receiverAnonymousName ?? "The user"} declined your request',
+          'body': '$declinerName declined your request',
           'intendedFor': request.senderId,
           'senderId': uid,
-          'senderName': request.receiverAnonymousName ?? 'Anonymous',
+          'senderName': declinerName,
           'requestId': request.requestId,
           'timestamp': ServerValue.timestamp,
           'isRead': false,
         });
+        FcmSenderService().sendCustomNotification(
+          userId: request.senderId!,
+          title: 'Request Declined',
+          body: '$declinerName declined your request',
+          data: {
+            'type': 'connect_rejected',
+            if (request.requestId != null) 'requestId': request.requestId!,
+          },
+        );
       }
     } finally {
       if (rid != null && mounted) {

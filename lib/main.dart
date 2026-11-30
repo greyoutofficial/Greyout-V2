@@ -7,6 +7,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
 import 'app.dart';
 import 'services/logs_service.dart';
+import 'services/in_app_banner_service.dart';
 import 'services/notification_service.dart';
 import 'services/shorebird_service.dart';
 import 'utils/sound_utils.dart';
@@ -52,6 +53,7 @@ void main() {
         }
         LogsService().init();
         SoundUtils.initDynamicSounds();
+        InAppBannerService().startListening();
       } catch (e) {
         debugPrint('Firebase initialization error: $e');
       }

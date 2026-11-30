@@ -116,9 +116,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (clear) _posts.clear();
 
+    final existingIds = _posts.map((p) => p.postId).whereType<String>().toSet();
     // Firebase returns oldest first in result.posts.
-    // We reverse the incoming batch to put newest at the top.
-    _posts.addAll(filtered.reversed);
+    // We reverse the incoming batch to put newest at the top without duplicating.
+    for (final p in filtered.reversed) {
+      if (p.postId == null || !existingIds.contains(p.postId)) {
+        _posts.add(p);
+        if (p.postId != null) existingIds.add(p.postId!);
+      }
+    }
   }
 
   Future<void> _loadInitialPosts() async {
@@ -550,14 +556,21 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           }
 
+          final post = _posts[index];
           return _PostCardEntry(
-            post: _posts[index],
+            key: ValueKey(post.postId ?? 'post_$index'),
+            post: post,
             viewerCollege: _currentUser?.collegeName,
             authorMap: _authors,
             index: index,
             onDeleted: () {
               setState(() {
-                _posts.removeAt(index);
+                if (post.postId != null) {
+                  _posts.removeWhere((p) => p.postId == post.postId);
+                } else if (index < _posts.length) {
+                  _posts.removeAt(index);
+                }
+                _cachedFeedPosts = List.from(_posts);
               });
             },
           );
@@ -702,6 +715,13 @@ class _SearchOverlayState extends State<_SearchOverlay> {
           });
           _showSnack(
             'A session already exists with this user. Use Ping to reconnect.',
+          );
+          break;
+        case ConnectionRequestBlockReason.userBanned:
+          setState(() => _sendingIds.remove(receiverId));
+          _showSnack(
+            error.customMessage ??
+                'Your account is currently banned from connecting with new people.',
           );
           break;
       }
@@ -1086,6 +1106,7 @@ class _PostCardEntry extends StatefulWidget {
   final int index;
   final VoidCallback? onDeleted;
   const _PostCardEntry({
+    super.key,
     required this.post,
     this.viewerCollege,
     required this.authorMap,
@@ -1098,7 +1119,7 @@ class _PostCardEntry extends StatefulWidget {
 }
 
 class _PostCardEntryState extends State<_PostCardEntry> {
-  bool _animated = false;
+  static final Set<String> _animatedPostIds = <String>{};
 
   @override
   Widget build(BuildContext context) {
@@ -1109,11 +1130,17 @@ class _PostCardEntryState extends State<_PostCardEntry> {
       isHighlighted: widget.index == 0,
       onDeleted: widget.onDeleted,
     );
-    if (_animated) return card;
-    _animated = true;
+    final pid = widget.post.postId;
+    if (pid != null && _animatedPostIds.contains(pid)) {
+      return card;
+    }
+    if (pid != null) {
+      if (_animatedPostIds.length > 300) _animatedPostIds.clear();
+      _animatedPostIds.add(pid);
+    }
     return card.animate().fadeIn(
-      delay: Duration(milliseconds: 50 * (widget.index % 6)),
-      duration: 300.ms,
+      delay: Duration(milliseconds: 30 * (widget.index % 4)),
+      duration: 220.ms,
     );
   }
 }

@@ -170,6 +170,12 @@ class _SearchByNameScreenState extends State<SearchByNameScreen> {
             'A session already exists with this user. Use Ping to reconnect.',
           );
           break;
+        case ConnectionRequestBlockReason.userBanned:
+          showSnack(
+            error.customMessage ??
+                'Your account is currently banned from connecting with new people.',
+          );
+          break;
       }
     } catch (_) {}
 

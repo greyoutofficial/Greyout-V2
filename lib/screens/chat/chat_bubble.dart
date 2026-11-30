@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../models/message_model.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
+import '../../utils/sound_utils.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Design tokens
@@ -29,16 +30,8 @@ class _B {
   ];
 }
 
-bool _isAudioAsset(String path) {
-  final lower = path.toLowerCase();
-  return lower.endsWith('.mp3') ||
-      lower.endsWith('.wav') ||
-      lower.endsWith('.mpeg') ||
-      lower.endsWith('.m4a') ||
-      lower.endsWith('.aac') ||
-      lower.contains('/sounds/') ||
-      lower.startsWith('data:audio');
-}
+bool _isAudioAsset(String path) =>
+    SoundUtils.isAudioPath(path) || path.toLowerCase().contains('/sounds/');
 
 bool _isNetworkImageOrGif(String? str) {
   if (str == null || !str.startsWith('http')) return false;
@@ -138,10 +131,20 @@ class ChatBubble extends StatelessWidget {
   });
 
   String get _initials {
-    final name = username ?? 'AN';
-    final parts = name.split(RegExp(r'[^a-zA-Z]'));
-    if (parts.length >= 2) return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    return name.substring(0, name.length >= 2 ? 2 : 1).toUpperCase();
+    final raw = (username ?? '').trim().replaceFirst(RegExp(r'^@+'), '');
+    if (raw.isEmpty) return 'AN';
+    final parts = raw
+        .split(RegExp(r'[^a-zA-Z0-9]+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.length >= 2) {
+      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
+    }
+    if (parts.isNotEmpty) {
+      final word = parts[0];
+      return word.substring(0, word.length >= 2 ? 2 : 1).toUpperCase();
+    }
+    return raw.substring(0, raw.length >= 2 ? 2 : 1).toUpperCase();
   }
 
   Widget _buildReplyQuote() {

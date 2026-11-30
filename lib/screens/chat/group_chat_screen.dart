@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -15,14 +14,12 @@ import '../../services/logs_service.dart';
 import '../../services/notification_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
+import '../../utils/local_file_reader.dart';
 import '../../utils/sound_utils.dart';
 import 'chat_asset_picker_sheets.dart';
 import 'chat_bubble.dart';
 
-bool _isAudioAsset(String path) {
-  final lower = path.toLowerCase();
-  return lower.endsWith('.mp3') || lower.endsWith('.wav') || lower.endsWith('.mpeg') || lower.endsWith('.m4a') || lower.endsWith('.aac');
-}
+bool _isAudioAsset(String path) => SoundUtils.isAudioPath(path);
 
 class _G {
   _G._();
@@ -231,12 +228,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
     // 3. Fallback for file:// URIs
     if (bytes == null && content.uri.startsWith('file://')) {
-      try {
-        final file = File(Uri.parse(content.uri).toFilePath());
-        if (await file.exists()) {
-          bytes = await file.readAsBytes();
-        }
-      } catch (_) {}
+      bytes = await readLocalFileBytes(content.uri);
     }
 
     if (bytes != null && bytes.isNotEmpty) {

@@ -18,6 +18,7 @@ import '../../services/logs_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/neo_brutalist_leaf_icon.dart';
 
 class _V {
   _V._();
@@ -82,6 +83,7 @@ class _VentOutScreenState extends State<VentOutScreen>
   Map<String, SessionModel> _existingSessionsByPeerId = {};
   StreamSubscription? _sessionSubscription;
   StreamSubscription? _sentRequestsSub;
+  StreamSubscription? _receiverSessionSub;
   Timer? _requestStatusTimer;
 
   List<UserModel> _activeUsers = [];
@@ -226,23 +228,32 @@ class _VentOutScreenState extends State<VentOutScreen>
     final results = <SessionModel>[];
 
     try {
-      final snap = await sessionsRef.get();
-      if (snap.exists && snap.value != null) {
-        final map = Map<dynamic, dynamic>.from(snap.value as Map);
-        for (final e in map.entries) {
-          try {
-            final s = SessionModel.fromJson(
-              Map<dynamic, dynamic>.from(e.value as Map),
-            );
-            if (s.isActive && s.sessionId?.startsWith('vent_') == true) {
-              final isMember = (s.members != null && s.members!.contains(_myUserId)) ||
-                  s.sessionInitiatorId == _myUserId ||
-                  s.receiverId == _myUserId;
-              if (isMember) {
-                results.add(s);
+      final querySnaps = await Future.wait([
+        sessionsRef.orderByChild('sessionInitiatorId').equalTo(_myUserId).get(),
+        sessionsRef.orderByChild('receiverId').equalTo(_myUserId).get(),
+      ]);
+      final seenSessionIds = <String>{};
+      for (final snap in querySnaps) {
+        if (snap.exists && snap.value != null) {
+          final map = Map<dynamic, dynamic>.from(snap.value as Map);
+          for (final e in map.entries) {
+            try {
+              final s = SessionModel.fromJson(
+                Map<dynamic, dynamic>.from(e.value as Map),
+              );
+              if (s.sessionId != null &&
+                  seenSessionIds.add(s.sessionId!) &&
+                  s.isActive &&
+                  s.sessionId!.startsWith('vent_')) {
+                final isMember = (s.members != null && s.members!.contains(_myUserId)) ||
+                    s.sessionInitiatorId == _myUserId ||
+                    s.receiverId == _myUserId;
+                if (isMember) {
+                  results.add(s);
+                }
               }
-            }
-          } catch (_) {}
+            } catch (_) {}
+          }
         }
       }
     } catch (_) {}
@@ -387,14 +398,36 @@ class _VentOutScreenState extends State<VentOutScreen>
       final addedIds = <String>{};
 
       try {
-        final snapshot = await sessionsRef.get().timeout(
-          const Duration(seconds: 8),
-        );
-        if (snapshot.exists && snapshot.value != null) {
-          final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
-          for (final entry in map.entries) {
+        final querySnaps = await Future.wait([
+          sessionsRef
+              .orderByChild('sessionInitiatorId')
+              .equalTo(_myUserId)
+              .get()
+              .timeout(const Duration(seconds: 8)),
+          sessionsRef
+              .orderByChild('receiverId')
+              .equalTo(_myUserId)
+              .get()
+              .timeout(const Duration(seconds: 8)),
+        ]);
+
+        final merged = <String, Map<dynamic, dynamic>>{};
+        for (final snapshot in querySnaps) {
+          if (snapshot.exists && snapshot.value != null) {
+            final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
+            for (final entry in map.entries) {
+              if (entry.value is Map) {
+                merged[entry.key.toString()] =
+                    Map<dynamic, dynamic>.from(entry.value as Map);
+              }
+            }
+          }
+        }
+
+        if (merged.isNotEmpty) {
+          for (final entry in merged.entries) {
             try {
-              final sessionData = Map<dynamic, dynamic>.from(entry.value as Map);
+              final sessionData = entry.value;
               final session = SessionModel.fromJson(sessionData);
               if (session.sessionId == null ||
                   !session.sessionId!.startsWith('vent_')) {
@@ -697,10 +730,13 @@ class _VentOutScreenState extends State<VentOutScreen>
   /// Listen for a session created after sending a request
   void _listenForAcceptedSession(String peerId) {
     _sessionSubscription?.cancel();
-    _sessionSubscription = _fbDb.ref('Sessions').onValue.listen((event) {
+    _receiverSessionSub?.cancel();
+    if (_myUserId == null) return;
+
+    void handleSnapshot(DataSnapshot snapshot) {
       if (!mounted || _hasNavigatedAway) return;
-      if (!event.snapshot.exists || event.snapshot.value == null) return;
-      final map = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
+      if (!snapshot.exists || snapshot.value == null) return;
+      final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
 
       for (final entry in map.entries) {
         try {
@@ -712,24 +748,42 @@ class _VentOutScreenState extends State<VentOutScreen>
             continue;
           }
           if (!session.isActive) continue;
-          if (session.members == null ||
-              !session.members!.contains(_myUserId) ||
-              !session.members!.contains(peerId)) {
-            continue;
-          }
+          final hasMe = (session.members != null && session.members!.contains(_myUserId)) ||
+              session.sessionInitiatorId == _myUserId ||
+              session.receiverId == _myUserId;
+          final hasPeer = (session.members != null && session.members!.contains(peerId)) ||
+              session.sessionInitiatorId == peerId ||
+              session.receiverId == peerId;
+          if (!hasMe || !hasPeer) continue;
           // Session found! Navigate to chat
           _hasNavigatedAway = true;
           _sessionSubscription?.cancel();
+          _receiverSessionSub?.cancel();
           if (mounted) context.push('/chat/${session.sessionId}');
           return;
         } catch (_) {}
       }
-    }, onError: (_) {});
+    }
+
+    _sessionSubscription = _fbDb
+        .ref('Sessions')
+        .orderByChild('sessionInitiatorId')
+        .equalTo(_myUserId)
+        .onValue
+        .listen((event) => handleSnapshot(event.snapshot), onError: (_) {});
+
+    _receiverSessionSub = _fbDb
+        .ref('Sessions')
+        .orderByChild('receiverId')
+        .equalTo(_myUserId)
+        .onValue
+        .listen((event) => handleSnapshot(event.snapshot), onError: (_) {});
   }
 
   /// Cancel waiting state and go back to users list
   void _cancelWaiting() {
     _sessionSubscription?.cancel();
+    _receiverSessionSub?.cancel();
     _requestStatusTimer?.cancel();
     setState(() {
       _isWaiting = false;
@@ -790,6 +844,7 @@ class _VentOutScreenState extends State<VentOutScreen>
     _refreshTimer?.cancel();
     _fallbackTimer?.cancel();
     _sessionSubscription?.cancel();
+    _receiverSessionSub?.cancel();
     _sentRequestsSub?.cancel();
     _requestStatusTimer?.cancel();
     _userListScrollCtrl.removeListener(_onUserListScroll);
@@ -877,10 +932,18 @@ class _VentOutScreenState extends State<VentOutScreen>
     Widget content = Container(
       color: active ? NB.deepBlack : Colors.transparent,
       alignment: Alignment.center,
-      child: Row(
+        child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(emoji),
+          if (index == 0)
+            NeoBrutalistLeafIcon(
+              size: 16,
+              color: active ? NB.mintGreen : NB.textSecondary,
+              outlineColor: NB.borderBlack,
+              strokeWidth: 1.2,
+            )
+          else
+            Text(emoji),
           const SizedBox(width: 6),
           Text(
             label,
@@ -924,75 +987,108 @@ class _VentOutScreenState extends State<VentOutScreen>
 
   Widget _buildVentOutContent() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.only(bottom: 100),
+      padding: const EdgeInsets.only(bottom: 110),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           _buildHeroSection(),
+          const SizedBox(height: 18),
+          _buildQuoteNote(),
           const SizedBox(height: 22),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Text(
-              'WHAT\'S ON YOUR MIND?',
-              style: NB.caption(
-                size: 11,
-                color: NB.textSecondary,
-                weight: FontWeight.w800,
-              ).copyWith(letterSpacing: 1.6),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
+            child: Row(
               children: [
-                for (int i = 0; i < _categories.length; i += 2) ...[
-                  if (i > 0) const SizedBox(height: 10),
-                  if (i + 1 < _categories.length)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 64,
-                            child: _buildCategoryTile(
-                              _categories[i].$1,
-                              _categories[i].$2,
-                              _selectedCategory == _categories[i].$1,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: SizedBox(
-                            height: 64,
-                            child: _buildCategoryTile(
-                              _categories[i + 1].$1,
-                              _categories[i + 1].$2,
-                              _selectedCategory == _categories[i + 1].$1,
-                            ),
-                          ),
-                        ),
-                      ],
-                    )
-                  else
-                    SizedBox(
-                      height: 64,
-                      width: double.infinity,
-                      child: _buildCategoryTile(
-                        _categories[i].$1,
-                        _categories[i].$2,
-                        _selectedCategory == _categories[i].$1,
-                      ),
-                    ),
-                ],
+                Text(
+                  'HOW ARE YOU FEELING TODAY?',
+                  style: NB.mono(
+                    size: 12,
+                    color: NB.textSecondary,
+                    weight: FontWeight.w700,
+                  ).copyWith(letterSpacing: 1.3),
+                ),
+                const SizedBox(width: 10),
+                const SizedBox(
+                  width: 20,
+                  height: 18,
+                  child: CustomPaint(painter: _YellowRaysPainter()),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 14),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildMoodTile(
+                    title: 'Share\nFreely',
+                    bg: const Color(0xFFFFE600),
+                    shadowColor: NB.borderBlack,
+                    categoryValue: 'RANT',
+                    iconPainter: const _ScribbleIconPainter(),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildMoodTile(
+                    title: 'Talk to\nSomeone',
+                    bg: const Color(0xFFD6B4FC),
+                    shadowColor: NB.borderBlack,
+                    categoryValue: 'Just Want to Talk',
+                    iconPainter: const _ChatBubblesIconPainter(),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _buildMoodTile(
+                    title: 'Feel\nLighter',
+                    bg: const Color(0xFF9BF0C3),
+                    shadowColor: NB.borderBlack,
+                    categoryValue: 'Stress & Anxiety',
+                    iconPainter: const _HeartRaysIconPainter(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: _buildFindMatchButton(),
+          ),
+          const SizedBox(height: 18),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 1,
+                    color: NB.textHint.withValues(alpha: 0.3),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    '“a problem shared is a load lighter.”',
+                    style: NB.mono(
+                      size: 10.5,
+                      color: NB.textHint,
+                      weight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: Container(
+                    height: 1,
+                    color: NB.textHint.withValues(alpha: 0.3),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -1059,6 +1155,67 @@ class _VentOutScreenState extends State<VentOutScreen>
                       padding: const EdgeInsets.all(14),
                       child: Row(
                         children: [
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              NBGlanceAvatar(
+                                initial: () {
+                                  final clean = (s.peerName ?? '')
+                                      .trim()
+                                      .replaceFirst(RegExp(r'^@+'), '');
+                                  return clean.isNotEmpty
+                                      ? clean[0].toUpperCase()
+                                      : 'A';
+                                }(),
+                                size: 42,
+                                bg: isBlocked
+                                    ? AppColors.error
+                                    : (online ? null : NB.surfaceHigh),
+                                gradient: (!isBlocked && online)
+                                    ? LinearGradient(
+                                        colors: isAtrium
+                                            ? const [NB.electricPurple, NB.atriumPink]
+                                            : const [NB.mintGreen, NB.electricPurple],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      )
+                                    : null,
+                                textColor: isBlocked || online
+                                    ? Colors.white
+                                    : NB.textSecondary,
+                                borderColor: (!isBlocked && online)
+                                    ? NB.mintGreen
+                                    : NB.borderBlack,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: isBlocked
+                                        ? AppColors.error
+                                        : (online ? NB.mintGreen : NB.borderBlack),
+                                    offset: const Offset(3, 3),
+                                    blurRadius: 0,
+                                  ),
+                                ],
+                              ),
+                              if (!isBlocked && online)
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: Container(
+                                    width: 12,
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: NB.mintGreen,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: NB.borderBlack,
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1161,40 +1318,71 @@ class _VentOutScreenState extends State<VentOutScreen>
   Widget _buildHeroSection() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: NBCard(
-        bg: NB.mintGreen.withValues(alpha: 0.12),
-        borderColor: NB.borderBlack,
-        shadow: [
-          const BoxShadow(color: NB.mintGreen, offset: Offset(4, 4), blurRadius: 0),
-        ],
-        padding: const EdgeInsets.all(18),
-        child: Row(
+      child: Image.asset(
+        'assets/images/vent_out_banner.png',
+        width: double.infinity,
+        fit: BoxFit.contain,
+      ),
+    );
+  }
+
+  Widget _buildQuoteNote() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Transform.rotate(
+        angle: -0.022,
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: NB.mintGreen,
-                borderRadius: NB.radiusSm,
-                border: Border.all(color: NB.borderBlack, width: 2.5),
+            CustomPaint(
+              painter: _TornPaperPainter(),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 16,
+                ),
+                child: Text(
+                  '“it\'s okay to not be okay,\nand it\'s more than okay to talk about it.”',
+                  textAlign: TextAlign.center,
+                  style: NB.mono(
+                    size: 11.5,
+                    color: NB.deepBlack,
+                    weight: FontWeight.w600,
+                  ).copyWith(height: 1.45),
+                ),
               ),
-              child: const Icon(Icons.air_rounded, size: 30, color: NB.deepBlack),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Need to Vent?',
-                    style: NB.heading(size: 19, color: NB.textPrimary),
+            // Top-left yellow tape
+            Positioned(
+              left: -6,
+              top: -6,
+              child: Transform.rotate(
+                angle: -0.22,
+                child: Container(
+                  width: 46,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFE600),
+                    border: Border.all(color: NB.deepBlack, width: 1.2),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Pick a vibe below & connect anonymously with someone who will listen.',
-                    style: NB.body(size: 13, color: NB.textSecondary),
+                ),
+              ),
+            ),
+            // Bottom-right yellow tape
+            Positioned(
+              right: -6,
+              bottom: -6,
+              child: Transform.rotate(
+                angle: -0.22,
+                child: Container(
+                  width: 46,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFE600),
+                    border: Border.all(color: NB.deepBlack, width: 1.2),
                   ),
-                ],
+                ),
               ),
             ),
           ],
@@ -1203,74 +1391,56 @@ class _VentOutScreenState extends State<VentOutScreen>
     );
   }
 
-  Widget _buildCategoryTile(
-    String name,
-    Color color,
-    bool isSelected,
-  ) {
+  Widget _buildMoodTile({
+    required String title,
+    required Color bg,
+    required Color shadowColor,
+    required String categoryValue,
+    required CustomPainter iconPainter,
+  }) {
+    final isSelected = _selectedCategory == categoryValue;
     return NBPressable(
       onTap: () {
         HapticFeedback.selectionClick();
-        setState(() => _selectedCategory = name);
+        setState(() => _selectedCategory = categoryValue);
       },
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        duration: const Duration(milliseconds: 160),
+        height: 122,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         decoration: BoxDecoration(
-          color: NB.card, // Always dark background; do not color background on selection to prevent font overlap
-          borderRadius: NB.radiusMd,
+          color: bg,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
-            color: isSelected ? color : NB.borderBlack,
-            width: isSelected ? 2.5 : 2,
+            color: isSelected ? Colors.white : NB.deepBlack,
+            width: isSelected ? 3 : 2.5,
           ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: color,
-                    offset: const Offset(3.5, 3.5),
-                    blurRadius: 0,
-                  ),
-                ]
-              : const [
-                  BoxShadow(
-                    color: Colors.black,
-                    offset: Offset(3, 3),
-                    blurRadius: 0,
-                  ),
-                ],
+          boxShadow: [
+            BoxShadow(
+              color: isSelected ? bg.withValues(alpha: 0.7) : shadowColor,
+              offset: const Offset(4, 4),
+              blurRadius: 0,
+            ),
+          ],
         ),
-        child: Row(
+        child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Flexible(
-              child: Text(
-                name,
-                textAlign: TextAlign.center,
-                style: NB.heading(
-                  size: 14.5,
-                  color: color,
-                  weight: isSelected ? FontWeight.w900 : FontWeight.w800,
-                ),
-                overflow: TextOverflow.ellipsis,
-                maxLines: 2,
-              ),
+            SizedBox(
+              width: 42,
+              height: 40,
+              child: CustomPaint(painter: iconPainter),
             ),
-            if (isSelected) ...[
-              const SizedBox(width: 8),
-              Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.black, width: 1.5),
-                ),
-                child: const Center(
-                  child: Icon(Icons.check, size: 11, color: Colors.black),
-                ),
-              ),
-            ],
+            const SizedBox(height: 8),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: NB.heading(
+                size: 13.5,
+                color: NB.deepBlack,
+                weight: FontWeight.w800,
+              ).copyWith(height: 1.15),
+            ),
           ],
         ),
       ),
@@ -1278,22 +1448,57 @@ class _VentOutScreenState extends State<VentOutScreen>
   }
 
   Widget _buildFindMatchButton() {
-    final hasC = _selectedCategory != null;
-    return NBButton(
-      label: _isLoadingUsers ? 'Searching...' : 'Find Someone →',
-      icon: _isLoadingUsers ? null : Icons.search_rounded,
-      bg: hasC ? NB.mintGreen : NB.cardSecondary,
-      textColor: hasC ? NB.deepBlack : NB.textHint,
-      borderColor: hasC ? NB.borderBlack : NB.borderSubtle,
-      isLoading: _isLoadingUsers,
-      width: double.infinity,
-      height: 54,
-      shadow: hasC ? NB.shadow : null,
+    return NBPressable(
       onTap: _isLoadingUsers
           ? null
-          : (hasC
-                ? _loadActiveUsers
-                : () => _showSnack('Please select a category first')),
+          : () {
+              _selectedCategory ??= 'Just Want to Talk';
+              _loadActiveUsers();
+            },
+      child: Container(
+        width: double.infinity,
+        height: 54,
+        decoration: BoxDecoration(
+          color: const Color(0xFF141418),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.85),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.white.withValues(alpha: 0.75),
+              offset: const Offset(3, 3),
+              blurRadius: 0,
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (_isLoadingUsers)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  color: Colors.white,
+                  strokeWidth: 2.2,
+                ),
+              )
+            else
+              const Icon(Icons.search_rounded, color: Colors.white, size: 22),
+            const SizedBox(width: 10),
+            Text(
+              _isLoadingUsers ? 'Searching...' : 'Find Someone →',
+              style: NB.heading(
+                size: 16,
+                color: Colors.white,
+                weight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1697,3 +1902,163 @@ class _VentOutScreenState extends State<VentOutScreen>
     );
   }
 }
+
+class _YellowRaysPainter extends CustomPainter {
+  const _YellowRaysPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFFFFE600)
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      Offset(size.width * 0.15, size.height * 0.35),
+      Offset(size.width * 0.55, size.height * 0.05),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.28, size.height * 0.58),
+      Offset(size.width * 0.9, size.height * 0.42),
+      paint,
+    );
+    canvas.drawLine(
+      Offset(size.width * 0.22, size.height * 0.82),
+      Offset(size.width * 0.72, size.height * 0.92),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _TornPaperPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..moveTo(4, 0);
+    // Top edge
+    path.lineTo(size.width - 4, 0);
+    // Torn right edge
+    const steps = 6;
+    final stepH = size.height / steps;
+    for (int i = 0; i < steps; i++) {
+      final xOff = (i % 2 == 0) ? size.width - 6 : size.width;
+      path.lineTo(xOff, (i + 0.5) * stepH);
+    }
+    path.lineTo(size.width - 4, size.height);
+    // Bottom edge
+    path.lineTo(4, size.height);
+    // Torn left edge
+    for (int i = steps - 1; i >= 0; i--) {
+      final xOff = (i % 2 == 0) ? 0.0 : 6.0;
+      path.lineTo(xOff, (i + 0.5) * stepH);
+    }
+    path.close();
+
+    canvas.drawPath(
+      path.shift(const Offset(3, 4)),
+      Paint()..color = Colors.black.withValues(alpha: 0.45),
+    );
+    canvas.drawPath(path, Paint()..color = const Color(0xFFF3ECE0));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = NB.deepBlack
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ScribbleIconPainter extends CustomPainter {
+  const _ScribbleIconPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = NB.deepBlack
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    canvas.drawOval(Rect.fromCenter(center: Offset(cx - 2, cy - 2), width: 28, height: 22), paint);
+    canvas.drawOval(Rect.fromCenter(center: Offset(cx + 3, cy + 1), width: 24, height: 26), paint);
+    canvas.drawOval(Rect.fromCenter(center: Offset(cx, cy + 2), width: 20, height: 18), paint);
+    final squiggle = Path()
+      ..moveTo(cx - 10, cy + 8)
+      ..cubicTo(cx - 4, cy - 10, cx + 6, cy + 12, cx + 12, cy - 6);
+    canvas.drawPath(squiggle, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ChatBubblesIconPainter extends CustomPainter {
+  const _ChatBubblesIconPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = NB.deepBlack
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final bubble = Path()
+      ..addOval(Rect.fromLTWH(2, 8, 28, 20));
+    canvas.drawPath(bubble, paint);
+    // 3 dots inside
+    final dot = Paint()..color = NB.deepBlack;
+    canvas.drawCircle(const Offset(11, 18), 1.6, dot);
+    canvas.drawCircle(const Offset(16, 18), 1.6, dot);
+    canvas.drawCircle(const Offset(21, 18), 1.6, dot);
+    // Back bubble arc
+    canvas.drawArc(const Rect.fromLTWH(16, 14, 22, 16), -0.6, 2.5, false, paint);
+    // 3 small rays top-right
+    canvas.drawLine(const Offset(32, 8), const Offset(36, 4), paint);
+    canvas.drawLine(const Offset(35, 13), const Offset(40, 12), paint);
+    canvas.drawLine(const Offset(28, 6), const Offset(29, 2), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _HeartRaysIconPainter extends CustomPainter {
+  const _HeartRaysIconPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = NB.deepBlack
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.1
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    final heart = Path()
+      ..moveTo(18, 33)
+      ..cubicTo(6, 25, 4, 13, 11, 10)
+      ..cubicTo(15, 8, 18, 12, 18, 15)
+      ..cubicTo(19, 10, 23, 7, 27, 10)
+      ..cubicTo(33, 14, 29, 25, 18, 33);
+    canvas.drawPath(heart, paint);
+
+    // 3 rays on right
+    canvas.drawLine(const Offset(32, 10), const Offset(36, 6), paint);
+    canvas.drawLine(const Offset(34, 16), const Offset(39, 16), paint);
+    canvas.drawLine(const Offset(32, 22), const Offset(36, 25), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+

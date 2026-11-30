@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -145,12 +146,19 @@ class _PostViewScreenState extends State<PostViewScreen> {
     final text = _commentController.text.trim();
     if (text.isEmpty) return;
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) {
-      final banStatus = await _db.checkBanStatus(uid);
-      if (banStatus.isBanned) {
-        if (mounted) _showBanDialog(context, banStatus.formattedMessage);
-        return;
+    if (uid == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please sign in to comment')),
+        );
+        context.go('/auth');
       }
+      return;
+    }
+    final banStatus = await _db.checkBanStatus(uid);
+    if (banStatus.isBanned) {
+      if (mounted) _showBanDialog(context, banStatus.formattedMessage);
+      return;
     }
     final comment = CommentModel(
       authorName: _myAnonymousName,
@@ -171,12 +179,19 @@ class _PostViewScreenState extends State<PostViewScreen> {
     final text = _replyController.text.trim();
     if (text.isEmpty) return;
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) {
-      final banStatus = await _db.checkBanStatus(uid);
-      if (banStatus.isBanned) {
-        if (mounted) _showBanDialog(context, banStatus.formattedMessage);
-        return;
+    if (uid == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please sign in to reply')),
+        );
+        context.go('/auth');
       }
+      return;
+    }
+    final banStatus = await _db.checkBanStatus(uid);
+    if (banStatus.isBanned) {
+      if (mounted) _showBanDialog(context, banStatus.formattedMessage);
+      return;
     }
     final reply = ReplyModel(
       authorName: _myAnonymousName,
@@ -1022,6 +1037,13 @@ class _PostViewScreenState extends State<PostViewScreen> {
   Widget _buildComment(CommentModel comment) {
     final name = comment.authorName ?? 'Anonymous';
     final initial = name.isNotEmpty ? name[0].toUpperCase() : 'A';
+    void openCommenterProfile() {
+      final uid = comment.userId;
+      if (uid != null && uid.isNotEmpty) {
+        context.push('/public-profile/$uid');
+      }
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: NBCard(
@@ -1029,22 +1051,33 @@ class _PostViewScreenState extends State<PostViewScreen> {
         shadow: NB.shadowSm,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: NB.mintGreen,
-                shape: BoxShape.circle,
-                border: Border.all(color: NB.borderBlack, width: 1.5),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: openCommenterProfile,
+              child: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: NB.mintGreen,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: NB.borderBlack, width: 1.5),
+                ),
+                alignment: Alignment.center,
+                child: Text(initial, style: NB.label(size: 13, color: NB.deepBlack)),
               ),
-              alignment: Alignment.center,
-              child: Text(initial, style: NB.label(size: 13, color: NB.deepBlack)),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Text(name, style: NB.label(size: 13, color: NB.textPrimary)),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: openCommenterProfile,
+                    child: Text(
+                      name,
+                      style: NB.label(size: 13, color: NB.textPrimary),
+                    ),
+                  ),
                   const SizedBox(width: 8),
                   Text(_timeAgo(comment.dateTime), style: NB.caption(size: 11)),
                 ]),
@@ -1227,7 +1260,7 @@ class _RepliesSectionState extends State<_RepliesSection> {
     for (final r in nodes) {
       widgets.add(_buildReplyItem(r, depth, childrenOf));
       final childList = childrenOf[r.replyId] ?? [];
-      if (childList.isNotEmpty && _expandedIds.contains(r.replyId) && depth < 5) {
+      if (childList.isNotEmpty && _expandedIds.contains(r.replyId)) {
         widgets.addAll(_renderNodes(childList, childrenOf, depth + 1));
       }
     }
@@ -1239,20 +1272,35 @@ class _RepliesSectionState extends State<_RepliesSection> {
     int depth,
     Map<String?, List<ReplyModel>> childrenOf,
   ) {
-    final leftPad = depth * 28.0;
+    final leftPad = depth.clamp(0, 4) * 20.0;
     final hasChildren = (childrenOf[r.replyId] ?? []).isNotEmpty;
     final isExpanded = _expandedIds.contains(r.replyId ?? '');
     final childCount = childrenOf[r.replyId]?.length ?? 0;
 
+    void openReplierProfile() {
+      final uid = r.userId;
+      if (uid != null && uid.isNotEmpty) {
+        context.push('/public-profile/$uid');
+      }
+    }
+
+    void triggerReply() {
+      if (r.replyId != null && r.replyId!.isNotEmpty) {
+        setState(() => _expandedIds.add(r.replyId!));
+      }
+      widget.onReplyTap(r);
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        GestureDetector(
-          onTap: () => widget.onReplyTap(r),
-          child: Padding(
-            padding: EdgeInsets.only(left: leftPad, bottom: hasChildren ? 4 : 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              CustomAvatar(
+        Padding(
+          padding: EdgeInsets.only(left: leftPad, bottom: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: openReplierProfile,
+              child: CustomAvatar(
                 imageUrl: r.authorProfilePic,
                 fallbackStr: r.authorName ?? 'A',
                 radius: 12,
@@ -1261,33 +1309,81 @@ class _RepliesSectionState extends State<_RepliesSection> {
                     ? const Color(0xFF455182)
                     : const Color(0xFF7C8ABF),
               ),
-              const SizedBox(width: 8),
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(r.authorName ?? 'Anonymous', style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w600, color: _T.textSecondary)),
-                const SizedBox(height: 2),
-                Text(r.text ?? '', style: GoogleFonts.dmSans(fontSize: 13, color: _T.textBody)),
-              ])),
-            ]),
-          ),
-        ),
-        if (hasChildren)
-          GestureDetector(
-            onTap: () => setState(() {
-              if (isExpanded) { _expandedIds.remove(r.replyId ?? ''); }
-              else { _expandedIds.add(r.replyId ?? ''); }
-            }),
-            child: Padding(
-              padding: EdgeInsets.only(left: leftPad + 36, bottom: 8),
-              child: Row(children: [
-                Icon(isExpanded ? Icons.expand_less : Icons.expand_more, size: 16, color: _T.purple),
-                const SizedBox(width: 4),
-                Text(
-                  isExpanded ? 'Hide replies' : 'Show $childCount ${childCount == 1 ? 'reply' : 'replies'}',
-                  style: GoogleFonts.dmSans(fontSize: 12, fontWeight: FontWeight.w600, color: _T.purple),
-                ),
-              ]),
             ),
-          ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: openReplierProfile,
+                    child: Text(
+                      r.authorName ?? 'Anonymous',
+                      style: GoogleFonts.dmSans(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _T.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    r.text ?? '',
+                    style: GoogleFonts.dmSans(fontSize: 13, color: _T.textBody),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: triggerReply,
+                        child: Text(
+                          'Reply →',
+                          style: NB.label(size: 11.5, color: NB.electricPurple),
+                        ),
+                      ),
+                      if (hasChildren) ...[
+                        const SizedBox(width: 14),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => setState(() {
+                            if (isExpanded) {
+                              _expandedIds.remove(r.replyId ?? '');
+                            } else {
+                              _expandedIds.add(r.replyId ?? '');
+                            }
+                          }),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isExpanded ? Icons.expand_less : Icons.expand_more,
+                                size: 15,
+                                color: _T.purple,
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                isExpanded
+                                    ? 'Hide replies'
+                                    : 'Show $childCount ${childCount == 1 ? 'reply' : 'replies'}',
+                                style: GoogleFonts.dmSans(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: _T.purple,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ]),
+        ),
       ],
     );
   }

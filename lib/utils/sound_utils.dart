@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 class SoundUtils {
@@ -24,19 +26,48 @@ class SoundUtils {
     {'name': 'WhatsApp Audio 2', 'path': 'assets/sounds/WhatsApp Audio 2026-04-23 at 23.19.49.mpeg'},
   ];
 
+  static final ValueNotifier<int> soundsVersion = ValueNotifier<int>(0);
   static List<Map<String, String>> dynamicSounds = [];
+  static Set<String> deletedDefaultSoundPaths = {};
 
-  static List<Map<String, String>> get allSounds => [...defaultSounds, ...dynamicSounds];
+  static StreamSubscription<DatabaseEvent>? _soundsSub;
+  static StreamSubscription<DatabaseEvent>? _deletedSoundsSub;
 
-  /// Initialize real-time listener for sounds uploaded via admin panel
+  static List<Map<String, String>> get allSounds => [
+        ...defaultSounds.where(
+          (s) => !deletedDefaultSoundPaths.contains(s['path']),
+        ),
+        ...dynamicSounds,
+      ];
+
+  static bool isAudioPath(String path) {
+    final lower = path.trim().toLowerCase();
+    if (lower.isEmpty) return false;
+    if (lower.startsWith('data:audio/')) return true;
+    final cleanPath = Uri.tryParse(lower)?.path ?? lower;
+    return cleanPath.endsWith('.mp3') ||
+        cleanPath.endsWith('.wav') ||
+        cleanPath.endsWith('.mpeg') ||
+        cleanPath.endsWith('.m4a') ||
+        cleanPath.endsWith('.aac') ||
+        cleanPath.endsWith('.ogg');
+  }
+
+  /// Initialize real-time listeners for sounds added or deleted via admin panel.
   static void initDynamicSounds() {
     try {
-      FirebaseDatabase.instance.ref('Assets/sounds').onValue.listen((event) {
+      _soundsSub?.cancel();
+      _soundsSub = FirebaseDatabase.instance
+          .ref('Assets/sounds')
+          .onValue
+          .listen((event) {
         if (!event.snapshot.exists || event.snapshot.value == null) {
           dynamicSounds = [];
+          soundsVersion.value++;
           return;
         }
-        final Map<dynamic, dynamic> map = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
+        final Map<dynamic, dynamic> map =
+            Map<dynamic, dynamic>.from(event.snapshot.value as Map);
         final List<Map<String, String>> loaded = [];
         map.forEach((key, val) {
           if (val is Map) {
@@ -48,6 +79,31 @@ class SoundUtils {
           }
         });
         dynamicSounds = loaded;
+        soundsVersion.value++;
+      }, onError: (_) {});
+
+      _deletedSoundsSub?.cancel();
+      _deletedSoundsSub = FirebaseDatabase.instance
+          .ref('Assets/deletedDefaultSounds')
+          .onValue
+          .listen((event) {
+        if (!event.snapshot.exists || event.snapshot.value == null) {
+          deletedDefaultSoundPaths = {};
+          soundsVersion.value++;
+          return;
+        }
+        final Map<dynamic, dynamic> map =
+            Map<dynamic, dynamic>.from(event.snapshot.value as Map);
+        final Set<String> deleted = {};
+        map.forEach((key, val) {
+          if (val is Map && val['path'] != null) {
+            deleted.add(val['path'].toString());
+          } else if (val is String && val.isNotEmpty) {
+            deleted.add(val);
+          }
+        });
+        deletedDefaultSoundPaths = deleted;
+        soundsVersion.value++;
       }, onError: (_) {});
     } catch (_) {}
   }

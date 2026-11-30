@@ -1,4 +1,5 @@
 ﻿import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -15,7 +16,7 @@ class FcmSenderService {
   FcmSenderService._();
 
   /// Base URL of the notification server
-  static const String _baseUrl = 'https://amygz-flutter.onrender.com';
+  static const String _baseUrl = 'https://amygz-flutter-wh9y.onrender.com';
 
   /// API key shared between the Flutter app and the notification server.
   static const String _apiKey =
@@ -25,11 +26,20 @@ class FcmSenderService {
   // PRIVATE HELPERS
   // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-  /// Common headers for all API requests
-  Map<String, String> get _headers => {
-    'Content-Type': 'application/json',
-    'x-api-key': _apiKey,
-  };
+  /// Common headers for all API requests (includes Firebase ID token when signed in)
+  Future<Map<String, String>> _buildHeaders() async {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'x-api-key': _apiKey,
+    };
+    try {
+      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (idToken != null && idToken.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $idToken';
+      }
+    } catch (_) {}
+    return headers;
+  }
 
   /// POST to the notification server. Fails silently.
   Future<void> _post(String endpoint, Map<String, dynamic> body) async {
@@ -46,17 +56,29 @@ class FcmSenderService {
       }
 
       final uri = Uri.parse('$_baseUrl$endpoint');
-      final response = await http
-          .post(uri, headers: _headers, body: jsonEncode(body))
-          .timeout(const Duration(seconds: 10));
+      final encodedBody = jsonEncode(body);
+      final headers = await _buildHeaders();
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['skipped'] == true) {
-        } else {
-        }
+      http.Response response;
+      try {
+        // Render free tier can take 25-45s on cold start.
+        response = await http
+            .post(uri, headers: headers, body: encodedBody)
+            .timeout(const Duration(seconds: 45));
+      } on Exception {
+        // Retry once after wake-up delay.
+        response = await http
+            .post(uri, headers: headers, body: encodedBody)
+            .timeout(const Duration(seconds: 30));
+      }
+
+      if (response.statusCode != 200) {
+        debugPrint(
+          '[FcmSender] $endpoint failed (${response.statusCode}): ${response.body}',
+        );
       }
     } catch (e) {
+      debugPrint('[FcmSender] $endpoint error: $e');
     }
   }
 
@@ -141,7 +163,7 @@ class FcmSenderService {
     await _post('/api/notify/levelup', {
       'userId': userId,
       'newRank': newRank,
-      if (oldRank != null) 'oldRank': oldRank,
+      'oldRank': ?oldRank,
     });
   }
 
@@ -167,7 +189,7 @@ class FcmSenderService {
       'userId': userId,
       'title': title,
       'body': body,
-      if (data != null) 'data': data,
+      'data': ?data,
     });
   }
 
@@ -182,8 +204,8 @@ class FcmSenderService {
       'groupId': groupId,
       'title': title,
       'body': body,
-      if (excludeUserIds != null) 'excludeUserIds': excludeUserIds,
-      if (data != null) 'data': data,
+      'excludeUserIds': ?excludeUserIds,
+      'data': ?data,
     });
   }
 
@@ -197,7 +219,7 @@ class FcmSenderService {
     await _post('/api/notify/broadcast', {
       'title': title,
       'body': body,
-      if (data != null) 'data': data,
+      'data': ?data,
     });
   }
 }

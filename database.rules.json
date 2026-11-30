@@ -1,41 +1,163 @@
 {
   "rules": {
-    ".read": true,
-    ".write": true,
+    ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)",
+    ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)",
     "Users": {
-      ".indexOn": ["email", "collegeName", "isActive", "verificationStatus"]
+      ".indexOn": ["email", "collegeName", "isActive", "verificationStatus", "anonymousName"],
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid == $uid || !data.exists())",
+        "verificationStatus": {
+          ".validate": "auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || newData.val() === data.val() || (!data.exists() && (newData.val() === 'pending' || newData.val() === 'unverified')) || (newData.val() === 'pending' && data.val() !== 'verified')"
+        },
+        "isBanned": {
+          ".validate": "auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || (!data.exists() && newData.val() === false) || (data.val() !== true && newData.val() === false) || (data.val() === true && newData.val() === true) || (data.val() === true && data.parent().child('bannedUntil').isNumber() && data.parent().child('bannedUntil').val() > 0 && data.parent().child('bannedUntil').val() <= now)"
+        },
+        "atriumQueue": {
+          ".write": "auth != null"
+        }
+      }
+    },
+    "Usernames": {
+      ".read": "auth != null",
+      "$name": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || !data.exists() || data.val() === auth.uid)",
+        ".validate": "auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || newData.val() === auth.uid || !newData.exists()"
+      }
     },
     "Posts": {
-      ".indexOn": ["senderId", "collegeName", "timestamp", "tag"]
+      ".indexOn": ["senderId", "collegeName", "timestamp", "tag"],
+      ".read": true,
+      "$postId": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || (!data.exists() && newData.child('senderId').val() === auth.uid) || data.child('senderId').val() === auth.uid)",
+        "no_of_likes": {
+          ".write": "auth != null"
+        },
+        "likedBy": {
+          ".write": "auth != null"
+        },
+        "likes": {
+          ".write": "auth != null"
+        }
+      }
     },
     "Comments": {
-      ".indexOn": ["postId", "timestamp"]
+      ".indexOn": ["postId", "timestamp"],
+      ".read": true,
+      "$commentId": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || (!data.exists() && (newData.child('userId').val() === auth.uid || newData.child('senderId').val() === auth.uid)) || data.child('userId').val() === auth.uid || data.child('senderId').val() === auth.uid)"
+      }
     },
     "Replys": {
-      ".indexOn": ["commentId", "timestamp"]
+      ".indexOn": ["commentId", "timestamp"],
+      ".read": true,
+      "$replyId": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || (!data.exists() && (newData.child('userId').val() === auth.uid || newData.child('senderId').val() === auth.uid)) || data.child('userId').val() === auth.uid || data.child('senderId').val() === auth.uid)"
+      }
     },
     "Sessions": {
       ".indexOn": ["user1Id", "user2Id", "status", "category", "createdAt", "members/0", "members/1", "sessionInitiatorId", "receiverId"],
+      ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || (query.orderByChild === 'sessionInitiatorId' && query.equalTo === auth.uid) || (query.orderByChild === 'receiverId' && query.equalTo === auth.uid) || (query.orderByChild === 'user1Id' && query.equalTo === auth.uid) || (query.orderByChild === 'user2Id' && query.equalTo === auth.uid) || (query.orderByChild === 'members/0' && query.equalTo === auth.uid) || (query.orderByChild === 'members/1' && query.equalTo === auth.uid))",
       "$sessionId": {
+        ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || !data.exists() || data.child('sessionInitiatorId').val() === auth.uid || data.child('receiverId').val() === auth.uid || data.child('user1Id').val() === auth.uid || data.child('user2Id').val() === auth.uid || data.child('members/0').val() === auth.uid || data.child('members/1').val() === auth.uid)",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || !data.exists() || data.child('sessionInitiatorId').val() === auth.uid || data.child('receiverId').val() === auth.uid || data.child('members/0').val() === auth.uid || data.child('members/1').val() === auth.uid)",
         "messages": {
           ".indexOn": ["time", "timestamp"]
         }
       }
     },
     "Notifications": {
-      ".indexOn": ["intendedFor", "timestamp", "isRead"]
+      ".indexOn": ["intendedFor", "timestamp", "isRead"],
+      ".read": "auth != null",
+      "$notifId": {
+        ".write": "auth != null"
+      }
+    },
+    "GlobalNotifications": {
+      ".read": "auth != null",
+      ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
     },
     "ConnectionRequests": {
-      ".indexOn": ["senderId", "receiverId", "status", "timestamp"]
+      ".indexOn": ["senderId", "receiverId", "status", "timestamp"],
+      ".read": "auth != null",
+      "$reqId": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || (!data.exists() ? newData.child('senderId').val() === auth.uid : (data.child('senderId').val() === auth.uid || data.child('receiverId').val() === auth.uid)))"
+      }
+    },
+    "AtriumQueue": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null"
+      }
+    },
+    "AtriumActiveSearches": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid === $uid)"
+      }
+    },
+    "fcm": {
+      "$uid": {
+        ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid === $uid)",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid === $uid)"
+      }
     },
     "Logs": {
-      ".indexOn": ["user_date"]
+      ".indexOn": ["user_date"],
+      "$uid": {
+        ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid === $uid)",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid === $uid)"
+      }
+    },
+    "Activities": {
+      "$uid": {
+        ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid === $uid)",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid === $uid)"
+      }
+    },
+    "Reports": {
+      ".read": "auth != null",
+      "$reportId": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || !data.exists())"
+      }
+    },
+    "DeletedUsers": {
+      "$uid": {
+        ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || auth.uid === $uid)",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+      }
     },
     "Colleges": {
-      ".indexOn": ["name"]
+      ".indexOn": ["name"],
+      ".read": true,
+      ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
     },
     "Groups": {
-      ".indexOn": ["collegeName"]
+      ".indexOn": ["collegeName"],
+      ".read": "auth != null",
+      "$groupId": {
+        ".write": "auth != null"
+      }
+    },
+    "Assets": {
+      ".read": "auth != null",
+      ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+    },
+    "SupportTickets": {
+      ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)",
+      "$ticketId": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || !data.exists())"
+      }
+    },
+    "AdminPanel": {
+      ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)",
+      "activityLogs": {
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+      },
+      "admins": {
+        ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)",
+        ".write": "auth != null && auth.token.superAdmin === true"
+      }
     }
   }
 }

@@ -103,9 +103,16 @@ class _PendingVerificationScreenState extends State<PendingVerificationScreen> {
                         child: Icon(Icons.arrow_back_rounded, color: NB.textPrimary, size: 20),
                       ),
                     ),
-                  const SizedBox(width: 14),
-                  Text('atrium verification', style: NB.heading(size: 20)),
-                  const Spacer(),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'atrium verification',
+                      style: NB.heading(size: 20),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   const NBTiltPill(
                     label: 'ATRIUM ACCESS',
                     bg: NB.electricPurple,
@@ -123,19 +130,18 @@ class _PendingVerificationScreenState extends State<PendingVerificationScreen> {
                   width: 170,
                   height: 170,
                   decoration: NB.cardDecoration(
-                    bg: isRejected ? AppColors.error.withValues(alpha: 0.1) : NB.acidYellow,
+                    bg: isRejected ? NB.hotPinkContainer : NB.acidYellow,
                     borderColor: NB.borderBlack,
                     borderWidth: 3,
-                    boxShadow: isRejected
-                        ? [const BoxShadow(color: Colors.red, offset: Offset(5, 5), blurRadius: 0)]
-                        : NB.shadowLg,
+                    boxShadow: isRejected ? NB.shadowPink : NB.shadowLg,
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Text(
-                        isRejected ? '🚫' : '⏳',
-                        style: const TextStyle(fontSize: 58),
+                      Icon(
+                        isRejected ? Icons.gpp_bad_rounded : Icons.hourglass_top_rounded,
+                        size: 54,
+                        color: isRejected ? Colors.white : NB.deepBlack,
                       ).animate(onPlay: (c) => isRejected ? null : c.repeat(reverse: true)).scale(
                             begin: const Offset(0.95, 0.95),
                             end: const Offset(1.08, 1.08),
@@ -146,7 +152,7 @@ class _PendingVerificationScreenState extends State<PendingVerificationScreen> {
                         isRejected ? 'REJECTED' : 'IN QUEUE',
                         style: NB.heading(
                           size: 13,
-                          color: isRejected ? AppColors.error : NB.deepBlack,
+                          color: isRejected ? Colors.white : NB.deepBlack,
                         ).copyWith(letterSpacing: 1.5),
                       ),
                     ],
@@ -157,10 +163,10 @@ class _PendingVerificationScreenState extends State<PendingVerificationScreen> {
 
               // Status Chip
               NBChip(
-                label: isRejected ? 'Action Required' : 'Verification Pending',
-                bg: isRejected ? AppColors.error.withValues(alpha: 0.15) : NB.acidYellow,
+                label: isRejected ? 'ACTION REQUIRED' : 'Verification Pending',
+                bg: isRejected ? NB.hotPinkContainer : NB.acidYellow,
                 borderColor: NB.borderBlack,
-                textColor: isRejected ? AppColors.error : NB.deepBlack,
+                textColor: isRejected ? Colors.white : NB.deepBlack,
               ),
 
               const SizedBox(height: 16),
@@ -175,11 +181,9 @@ class _PendingVerificationScreenState extends State<PendingVerificationScreen> {
 
               if (isRejected)
                 NBCard(
-                  bg: AppColors.error.withValues(alpha: 0.08),
-                  borderColor: AppColors.error,
-                  shadow: [
-                    BoxShadow(color: AppColors.error, offset: const Offset(4, 4), blurRadius: 0),
-                  ],
+                  bg: NB.card,
+                  borderColor: NB.hotPinkContainer,
+                  shadow: NB.shadowPink,
                   child: Text(
                     _rejectionReason != null && _rejectionReason!.trim().isNotEmpty
                         ? 'Reason: $_rejectionReason\n\nPlease submit an official government ID document to access Atrium.'
@@ -201,7 +205,8 @@ class _PendingVerificationScreenState extends State<PendingVerificationScreen> {
                 NBButton(
                   label: 'Re-submit Document',
                   icon: Icons.upload_file_rounded,
-                  bg: AppColors.error,
+                  bg: NB.electricPurple,
+                  textColor: Colors.white,
                   width: double.infinity,
                   onTap: () => context.push('/auth/upload-document'),
                 )

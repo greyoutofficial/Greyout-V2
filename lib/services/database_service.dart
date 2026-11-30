@@ -44,6 +44,9 @@ class DatabaseService {
   final FirebaseDatabase _db = FirebaseDatabase.instance;
   final _userCache = SimpleCache<UserModel>(ttl: Duration(seconds: 40));
   final _postsCache = SimpleCache<List<PostModel>>(ttl: Duration(seconds: 40));
+  final _initialPageCache = SimpleCache<({List<PostModel> posts, String? lastKey, bool hasMore})>(
+    ttl: Duration(seconds: 40),
+  );
 
   DatabaseReference get ref => _db.ref();
 
@@ -122,16 +125,15 @@ class DatabaseService {
   /// Fetch initial page of posts (latest PAGE_SIZE), returns posts + whether there's more data
   Future<({List<PostModel> posts, String? lastKey, bool hasMore})>
   fetchInitialPosts({int pageSize = 30}) async {
-    final cacheKey = 'initial_${pageSize}';
-    final cached = _postsCache.get(cacheKey);
+    final cacheKey = 'initial_$pageSize';
+    final cached = _initialPageCache.get(cacheKey);
     if (cached != null) {
-      return (posts: cached, lastKey: null, hasMore: false);
+      return cached;
     }
     final query = _db.ref('Posts').orderByKey().limitToLast(pageSize + 1);
     final snapshot = await query.get();
 
     final posts = <PostModel>[];
-    String? firstKey;
 
     if (snapshot.exists && snapshot.value != null) {
       final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
@@ -140,7 +142,6 @@ class DatabaseService {
         ..sort((a, b) => a.toString().compareTo(b.toString()));
 
       for (final key in sortedKeys) {
-        firstKey ??= key.toString();
         try {
           final post = PostModel.fromJson(
             Map<dynamic, dynamic>.from(map[key] as Map),
@@ -158,11 +159,12 @@ class DatabaseService {
     if (posts.length > pageSize) {
       hasMore = true;
       posts.removeAt(0);
-      lastKey = firstKey;
+      lastKey = posts.isNotEmpty ? posts.first.postId : null;
     }
 
-    _postsCache.set(cacheKey, posts);
-    return (posts: posts, lastKey: lastKey, hasMore: hasMore);
+    final result = (posts: posts, lastKey: lastKey, hasMore: hasMore);
+    _initialPageCache.set(cacheKey, result);
+    return result;
   }
 
   /// Fetch next page of posts before the given key
@@ -176,7 +178,6 @@ class DatabaseService {
     final snapshot = await query.get();
 
     final posts = <PostModel>[];
-    String? firstKey;
 
     if (snapshot.exists && snapshot.value != null) {
       final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
@@ -184,7 +185,6 @@ class DatabaseService {
         ..sort((a, b) => a.toString().compareTo(b.toString()));
 
       for (final key in sortedKeys) {
-        firstKey ??= key.toString();
         try {
           final post = PostModel.fromJson(
             Map<dynamic, dynamic>.from(map[key] as Map),
@@ -202,7 +202,7 @@ class DatabaseService {
     if (posts.length > pageSize) {
       hasMore = true;
       posts.removeAt(0);
-      lastKey = firstKey;
+      lastKey = posts.isNotEmpty ? posts.first.postId : null;
     }
 
     return (posts: posts, lastKey: lastKey, hasMore: hasMore);
@@ -221,6 +221,7 @@ class DatabaseService {
     await newRef.set(post.toJson());
     if (post.senderId != null) _postsCache.invalidate(post.senderId!);
     _postsCache.invalidateAll();
+    _initialPageCache.invalidateAll();
   }
 
   /// Fetch all posts authored by a specific user (for My Posts screen).
@@ -293,12 +294,14 @@ class DatabaseService {
   Future<void> deletePost(String postId) async {
     await _db.ref('Posts').child(postId).remove();
     _postsCache.invalidateAll();
+    _initialPageCache.invalidateAll();
   }
 
   /// Update a post's text content
   Future<void> updatePost(String postId, String newContent) async {
     await _db.ref('Posts').child(postId).child('textContent').set(newContent);
     _postsCache.invalidateAll();
+    _initialPageCache.invalidateAll();
   }
 
   /// Toggle a like for a post. Returns the new like state and updated count.

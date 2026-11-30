@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_database/firebase_database.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/nb_design_system.dart';
@@ -117,6 +119,13 @@ class SettingsScreen extends StatelessWidget {
                         onTap: () => context.push('/about'),
                       ),
                       _tile(
+                        icon: Icons.support_agent_rounded,
+                        title: 'Support & Contact Us',
+                        subtitle: 'Get help, report a bug, or message us',
+                        accentColor: NB.hotPink,
+                        onTap: () => _showSupportSheet(context),
+                      ),
+                      _tile(
                         icon: Icons.system_update_rounded,
                         title: 'Check for Updates',
                         subtitle: 'Shorebird Code Push · Over-the-air patches',
@@ -175,6 +184,230 @@ class SettingsScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  void _showSupportSheet(BuildContext context) {
+    const supportEmail = 'support@greyout.app';
+    const categories = ['Account Help', 'Bug Report', 'Safety / Abuse', 'Feedback'];
+    String selectedCategory = categories.first;
+    final messageCtrl = TextEditingController();
+    bool isSubmitting = false;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: NB.card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: NB.borderBlack, width: 2.5),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(18, 16, 18, 20 + bottomInset),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 5,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        decoration: BoxDecoration(
+                          color: NB.borderBlack,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: NB.hotPink,
+                            borderRadius: NB.radiusXs,
+                            border: Border.all(color: NB.borderBlack, width: 2),
+                          ),
+                          child: const Icon(
+                            Icons.support_agent_rounded,
+                            color: NB.deepBlack,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Support & Contact', style: NB.heading(size: 19)),
+                              Text(
+                                'Send a message to our team or email us directly',
+                                style: NB.caption(size: 12, color: NB.textSecondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: categories.map((cat) {
+                        final active = selectedCategory == cat;
+                        return GestureDetector(
+                          onTap: () => setSheetState(() => selectedCategory = cat),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: active ? NB.hotPink : NB.cardSecondary,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: NB.borderBlack, width: 2),
+                              boxShadow: active ? NB.shadowSm : null,
+                            ),
+                            child: Text(
+                              cat,
+                              style: NB.label(
+                                size: 12,
+                                color: active ? NB.deepBlack : NB.textPrimary,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: messageCtrl,
+                      maxLines: 4,
+                      maxLength: 600,
+                      style: NB.body(size: 14, color: NB.textPrimary),
+                      decoration: InputDecoration(
+                        hintText: 'Describe how we can help...',
+                        hintStyle: NB.body(size: 13.5, color: NB.textHint),
+                        filled: true,
+                        fillColor: NB.cardSecondary,
+                        border: OutlineInputBorder(
+                          borderRadius: NB.radiusSm,
+                          borderSide: const BorderSide(color: NB.borderBlack, width: 2),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: NB.radiusSm,
+                          borderSide: const BorderSide(color: NB.borderBlack, width: 2),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: NB.radiusSm,
+                          borderSide: const BorderSide(color: NB.hotPink, width: 2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    NBButton(
+                      label: isSubmitting ? 'Sending...' : 'Send Support Message →',
+                      bg: NB.hotPink,
+                      textColor: NB.deepBlack,
+                      width: double.infinity,
+                      height: 48,
+                      isLoading: isSubmitting,
+                      onTap: isSubmitting
+                          ? null
+                          : () async {
+                              final text = messageCtrl.text.trim();
+                              if (text.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Please enter a message first.'),
+                                  ),
+                                );
+                                return;
+                              }
+                              setSheetState(() => isSubmitting = true);
+                              try {
+                                final user = FirebaseAuth.instance.currentUser;
+                                final ref = FirebaseDatabase.instance
+                                    .ref('SupportTickets')
+                                    .push();
+                                await ref.set({
+                                  'ticketId': ref.key,
+                                  'userId': user?.uid ?? 'guest',
+                                  'email': user?.email ?? '',
+                                  'category': selectedCategory,
+                                  'message': text,
+                                  'status': 'open',
+                                  'createdAt': ServerValue.timestamp,
+                                });
+                                if (ctx.mounted) Navigator.pop(ctx);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Support request sent! Our team will review it soon.'),
+                                    ),
+                                  );
+                                }
+                              } catch (_) {
+                                setSheetState(() => isSubmitting = false);
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Could not send message. Try emailing us directly.'),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      decoration: NB.cardDecoration(
+                        bg: NB.cardSecondary,
+                        radius: NB.radiusSm,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(Icons.mail_outline_rounded, size: 18, color: NB.textPrimary),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              supportEmail,
+                              style: NB.mono(size: 12.5, color: NB.textPrimary),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              await Clipboard.setData(const ClipboardData(text: supportEmail));
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Copied support email to clipboard.'),
+                                  ),
+                                );
+                              }
+                            },
+                            child: Text(
+                              'COPY',
+                              style: NB.label(size: 11.5, color: NB.electricPurple),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 

@@ -25,24 +25,37 @@ enum AtriumMatchState {
 }
 
 /// Helper function for strict gender compatibility:
-/// - Male can only pair with Female
-/// - Female can only pair with Male
-/// - LGBTQ++ / Other respectfully pairs with LGBTQ++ / Other
-/// - NA pairs with NA
+/// - Male <-> Female
+/// - Female <-> Male
+/// - Lesbian <-> Lesbian
+/// - Gay <-> Gay
+/// - Bisexual <-> Bisexual
+/// - Transgender <-> Transgender
+/// - Queer <-> Queer
+/// - NA <-> NA
 bool isAtriumGenderCompatible(String myGender, String theirGender) {
   final me = myGender.trim().toLowerCase();
   final them = theirGender.trim().toLowerCase();
+  if (me.isEmpty || them.isEmpty) return false;
 
-  if (me == 'male') {
-    return them == 'female';
-  } else if (me == 'female') {
-    return them == 'male';
-  } else if (me == 'lgbtq++' || me == 'other' || me.contains('lgbt')) {
-    return them == 'lgbtq++' || them == 'other' || them.contains('lgbt');
-  } else if (me == 'na') {
-    return them == 'na';
+  const oppositeMap = {
+    'male': 'female',
+    'female': 'male',
+  };
+  final expected = oppositeMap[me];
+  if (expected != null) {
+    return them == expected;
   }
   return me == them;
+}
+
+/// Target gender label displayed in the Atrium standby queue card.
+String atriumTargetGenderLabel(String myGender) {
+  final me = myGender.trim().toLowerCase();
+  if (me == 'male') return 'FEMALE';
+  if (me == 'female') return 'MALE';
+  if (me.isEmpty) return 'NA';
+  return myGender.trim().toUpperCase();
 }
 
 /// HeartScreen (Atrium)
@@ -59,7 +72,7 @@ class HeartScreen extends StatefulWidget {
 }
 
 class _HeartScreenState extends State<HeartScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final _db = DatabaseService();
   final _sessionManager = SessionManager();
   final _fbDb = FirebaseDatabase.instance;
@@ -76,14 +89,23 @@ class _HeartScreenState extends State<HeartScreen>
   UserModel? _matchedUser;
   int? _matchedScore;
   bool _hasNavigatedAway = false;
+  int _searchEpoch = 0;
+  bool _isPollingMatch = false;
+
+  // ── Connectivity State ──
+  bool _isConnected = true;
+  StreamSubscription? _connectivitySub;
 
   StreamSubscription? _sessionSubscription;
+  StreamSubscription? _receiverSessionSub;
+  StreamSubscription? _initiatorSessionSub;
   Timer? _searchTimeoutTimer;
   Timer? _searchTimer;
   int _searchSecondsRemaining = 30;
 
   // ── Queue State ──
   StreamSubscription? _queueSubscription;
+  StreamSubscription? _rootQueueSubscription;
   Timer? _queueElapsedTimer;
   DateTime? _queueEntryTime;
   bool _isRecheckingQueue = false;
@@ -100,8 +122,54 @@ class _HeartScreenState extends State<HeartScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     LogsService().startTracking('atrium');
+    _startConnectivityMonitor();
     _init();
+  }
+
+  void _startConnectivityMonitor() {
+    _connectivitySub?.cancel();
+    _connectivitySub = _fbDb.ref('.info/connected').onValue.listen((event) {
+      final connected = event.snapshot.value == true;
+      final wasConnected = _isConnected;
+      if (mounted) {
+        setState(() => _isConnected = connected);
+      } else {
+        _isConnected = connected;
+      }
+
+      if (connected && !wasConnected && _myUserId != null) {
+        // Re-sync presence, onDisconnect handlers, and pending matches on reconnect
+        if (_matchState == AtriumMatchState.searching) {
+          _publishSearchPresence();
+          _pollForMatch();
+        } else if (_matchState == AtriumMatchState.queued) {
+          _publishQueuePresence();
+          _recheckQueuePairing();
+        } else if (_activeTab == 1) {
+          _fetchHistory();
+        }
+      }
+    }, onError: (_) {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_myUserId == null) return;
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      // If user backgrounds/closes app while actively searching, cancel search
+      // immediately so peers don't ghost-pair with an unreachable client.
+      if (_matchState == AtriumMatchState.searching) {
+        _cancelMatch();
+      }
+    } else if (state == AppLifecycleState.resumed) {
+      if (_matchState == AtriumMatchState.queued) {
+        _recheckQueuePairing();
+      } else if (_activeTab == 1) {
+        _fetchHistory();
+      }
+    }
   }
 
   Future<void> _init() async {
@@ -180,10 +248,7 @@ class _HeartScreenState extends State<HeartScreen>
       }
     } catch (_) {}
 
-    // Check for existing active heart session
-    _checkExistingSession();
-
-    // Preload Atrium chat history
+    // Preload Atrium chat history (do not auto-open the last chat when tapping Atrium)
     _fetchHistory();
   }
 
@@ -203,6 +268,17 @@ class _HeartScreenState extends State<HeartScreen>
       }
 
       final data = Map<dynamic, dynamic>.from(snap.value as Map);
+      final isBanned = data['isBanned'] == true;
+      final bannedUntil = data['bannedUntil'];
+      if (isBanned &&
+          (bannedUntil == null ||
+              (bannedUntil is num &&
+                  (bannedUntil <= 0 ||
+                      bannedUntil > DateTime.now().millisecondsSinceEpoch)))) {
+        if (mounted) context.go('/');
+        return false;
+      }
+
       final status =
           (data['verificationStatus'] as String? ?? 'unverified').toLowerCase();
       final doc = data['authenticationDocuments'] as String?;
@@ -235,45 +311,9 @@ class _HeartScreenState extends State<HeartScreen>
 
       return true;
     } catch (_) {
-      return true;
-    }
-  }
-
-  /// Check if user already has an active heart session → auto-navigate
-  Future<void> _checkExistingSession() async {
-    if (_hasNavigatedAway) return;
-    final snapshot = await _fbDb.ref('Sessions').get();
-    if (!snapshot.exists || snapshot.value == null) return;
-    final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
-    final oneHourAgo = DateTime.now().millisecondsSinceEpoch - (60 * 60 * 1000);
-
-    for (final entry in map.entries) {
-      try {
-        final session = SessionModel.fromJson(
-          Map<dynamic, dynamic>.from(entry.value as Map),
-        );
-        if (session.sessionId == null ||
-            !session.sessionId!.startsWith('heart_')) {
-          continue;
-        }
-        if (!session.isActive) {
-          continue;
-        }
-        if (session.members == null || !session.members!.contains(_myUserId)) {
-          continue;
-        }
-        if (session.sessionStartTime == null ||
-            session.sessionStartTime! < oneHourAgo) {
-          continue;
-        }
-
-        // Found active session → navigate
-        _hasNavigatedAway = true;
-        if (mounted) {
-          context.push('/chat/${session.sessionId}');
-        }
-        return;
-      } catch (_) {}
+      // Fail-closed: never grant Atrium access if verification check errors
+      if (mounted) context.go('/');
+      return false;
     }
   }
 
@@ -285,7 +325,29 @@ class _HeartScreenState extends State<HeartScreen>
   Future<void> _startDirectMatch() async {
     if (_myUserId == null) return;
 
+    if (!_isConnected && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Waiting for internet connection to find a match...'),
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+
+    _searchEpoch++;
+    final epoch = _searchEpoch;
+    _isPollingMatch = false;
+    _hasNavigatedAway = false;
     _searchTimer?.cancel();
+    _searchTimeoutTimer?.cancel();
+    _queueElapsedTimer?.cancel();
+    _queueSubscription?.cancel();
+    _rootQueueSubscription?.cancel();
+    _sessionSubscription?.cancel();
+    _receiverSessionSub?.cancel();
+    _initiatorSessionSub?.cancel();
+
     setState(() {
       _matchState = AtriumMatchState.searching;
       _searchSecondsRemaining = 30;
@@ -293,10 +355,17 @@ class _HeartScreenState extends State<HeartScreen>
       _matchedScore = null;
     });
 
+    // Listen for incoming matches while actively searching too, so if a peer
+    // claims us first we join their session immediately instead of double-creating.
+    _listenToQueue();
+    _listenForSessionWhileQueued();
+
     // 1. Start 30-second countdown timer IMMEDIATELY
     // This is synchronous so the UI countdown ticks reliably every second without network blocking.
     _searchTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (!mounted || _matchState != AtriumMatchState.searching) {
+      if (!mounted ||
+          epoch != _searchEpoch ||
+          _matchState != AtriumMatchState.searching) {
         timer.cancel();
         return;
       }
@@ -323,7 +392,9 @@ class _HeartScreenState extends State<HeartScreen>
 
     // 3. Quick initial scan after brief radar warmup
     Future.delayed(const Duration(milliseconds: 800), () {
-      if (mounted && _matchState == AtriumMatchState.searching) {
+      if (mounted &&
+          epoch == _searchEpoch &&
+          _matchState == AtriumMatchState.searching) {
         _pollForMatch();
       }
     });
@@ -331,7 +402,7 @@ class _HeartScreenState extends State<HeartScreen>
 
   /// Publish active search presence without throwing permission errors
   void _publishSearchPresence() {
-    if (_myUserId == null) return;
+    if (_myUserId == null || _matchState != AtriumMatchState.searching) return;
     try {
       final userRef = _fbDb.ref('Users/$_myUserId');
       userRef.update({
@@ -339,6 +410,7 @@ class _HeartScreenState extends State<HeartScreen>
         'atriumSearchTime': ServerValue.timestamp,
       }).catchError((_) {});
       userRef.child('atriumStatus').onDisconnect().remove();
+      userRef.child('atriumSearchTime').onDisconnect().remove();
     } catch (_) {}
 
     try {
@@ -347,6 +419,7 @@ class _HeartScreenState extends State<HeartScreen>
         'userId': _myUserId,
         'anonymousName': _myAnonymousName,
         'gender': _myGender,
+        'status': 'searching',
         'timestamp': ServerValue.timestamp,
         'atriumSurvey': _mySurvey?.toJson(),
       }).catchError((_) {});
@@ -356,25 +429,44 @@ class _HeartScreenState extends State<HeartScreen>
 
   /// Poll for available real-time active peers or queued candidates
   Future<bool> _pollForMatch() async {
-    if (_myUserId == null || _matchState != AtriumMatchState.searching) return false;
+    if (_myUserId == null ||
+        _matchState != AtriumMatchState.searching ||
+        _hasNavigatedAway ||
+        _isPollingMatch ||
+        !_isConnected) {
+      return false;
+    }
+
+    _isPollingMatch = true;
+    final epoch = _searchEpoch;
+    bool isSearchActive() =>
+        mounted &&
+        epoch == _searchEpoch &&
+        !_hasNavigatedAway &&
+        _matchState == AtriumMatchState.searching;
 
     try {
       List<UserModel> activeUsers = [];
       try {
         activeUsers = await _db.fetchActiveUsers();
       } catch (_) {}
+      if (!isSearchActive()) return false;
 
       DataSnapshot? queueSnap;
       try {
         queueSnap = await _fbDb.ref('AtriumQueue').get();
       } catch (_) {}
+      if (!isSearchActive()) return false;
 
       DataSnapshot? activeSearchesSnap;
       try {
         activeSearchesSnap = await _fbDb.ref('AtriumActiveSearches').get();
       } catch (_) {}
+      if (!isSearchActive()) return false;
 
-      if (!mounted || _matchState != AtriumMatchState.searching) return false;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      const activeSearchFreshnessMs = 45000; // 45s window for active searchers
+      const queueFreshnessMs = 30 * 60 * 1000; // 30m window for queued peers
 
       final queuedUserIds = <String>{};
       final queuedCandidates = <Map<String, dynamic>>[];
@@ -388,11 +480,13 @@ class _HeartScreenState extends State<HeartScreen>
             final qUserId = qData['userId'] as String? ?? entry.key.toString();
             final qStatus = qData['status'] as String? ?? 'waiting';
             final qGender = qData['gender'] as String? ?? 'NA';
+            final qTs = (qData['timestamp'] as num?)?.toInt() ?? 0;
 
             queuedUserIds.add(qUserId);
 
             if (qUserId != _myUserId &&
                 qStatus == 'waiting' &&
+                (qTs == 0 || (nowMs - qTs).abs() <= queueFreshnessMs) &&
                 !_blockedUserIds.contains(qUserId) &&
                 isAtriumGenderCompatible(_myGender, qGender)) {
               queuedCandidates.add(Map<String, dynamic>.from(qData));
@@ -401,10 +495,14 @@ class _HeartScreenState extends State<HeartScreen>
         } catch (_) {}
       }
 
-      // 2. Also inspect activeUsers for queued members (from Users/$_/atriumQueue or atriumStatus == 'waiting')
+      // 2. Also inspect activeUsers for queued members (ONLY when status == 'waiting')
       for (final u in activeUsers) {
         if (u.userId == null || u.userId == _myUserId) continue;
-        if (u.atriumQueue != null || u.atriumStatus == 'waiting') {
+        final queueStatus = u.atriumQueue?['status'] as String?;
+        final isWaiting =
+            queueStatus == 'waiting' ||
+            (u.atriumQueue == null && u.atriumStatus == 'waiting');
+        if (isWaiting) {
           queuedUserIds.add(u.userId!);
           if (!_blockedUserIds.contains(u.userId) &&
               isAtriumGenderCompatible(_myGender, u.gender ?? 'NA')) {
@@ -414,8 +512,9 @@ class _HeartScreenState extends State<HeartScreen>
                     'userId': u.userId,
                     'anonymousName': u.anonymousName,
                     'gender': u.gender,
+                    'status': 'waiting',
                     'atriumSurvey': u.atriumSurvey,
-                    'timestamp': DateTime.now().millisecondsSinceEpoch,
+                    'timestamp': nowMs,
                   };
             if (!queuedCandidates.any((c) => c['userId'] == u.userId)) {
               queuedCandidates.add(qMap);
@@ -424,17 +523,23 @@ class _HeartScreenState extends State<HeartScreen>
         }
       }
 
-      // 3. Gather real-time searchers from AtriumActiveSearches root if readable
+      // 3. Gather real-time searchers from AtriumActiveSearches (fresh <= 45s only)
       final realTimeSearcherModels = <UserModel>[];
-      if (activeSearchesSnap != null && activeSearchesSnap.exists && activeSearchesSnap.value != null) {
+      if (activeSearchesSnap != null &&
+          activeSearchesSnap.exists &&
+          activeSearchesSnap.value != null) {
         try {
           final sMap = Map<dynamic, dynamic>.from(activeSearchesSnap.value as Map);
           for (final entry in sMap.entries) {
             final sData = Map<dynamic, dynamic>.from(entry.value as Map);
             final sUserId = sData['userId'] as String? ?? entry.key.toString();
             final sGender = sData['gender'] as String? ?? 'NA';
+            final sStatus = sData['status'] as String? ?? 'searching';
+            final sTs = (sData['timestamp'] as num?)?.toInt() ?? 0;
 
             if (sUserId == _myUserId) continue;
+            if (sStatus != 'searching') continue;
+            if (sTs > 0 && (nowMs - sTs) > activeSearchFreshnessMs) continue;
             if (_blockedUserIds.contains(sUserId)) continue;
             if (queuedUserIds.contains(sUserId)) continue;
             if (!isAtriumGenderCompatible(_myGender, sGender)) continue;
@@ -468,65 +573,65 @@ class _HeartScreenState extends State<HeartScreen>
         }
       }
 
-      // ── PRIORITY 1: REAL-TIME ONLINE PEERS ──
-      final realTimeCompatibleUsers = <UserModel>[];
-      final seenIds = <String>{};
-
-      for (final u in realTimeSearcherModels) {
-        if (u.userId != null && seenIds.add(u.userId!)) {
-          realTimeCompatibleUsers.add(u);
-        }
-      }
-
-      for (final u in activeUsers) {
-        if (u.userId == null || u.userId == _myUserId) continue;
-        if (seenIds.contains(u.userId)) continue;
-        if (queuedUserIds.contains(u.userId)) continue;
-        if (u.anonymousName == null || u.anonymousName!.trim().isEmpty) continue;
-        if (_blockedUserIds.contains(u.userId)) continue;
-        if (!isAtriumGenderCompatible(_myGender, u.gender ?? 'NA')) continue;
-
-        seenIds.add(u.userId!);
-        realTimeCompatibleUsers.add(u);
-      }
-
-      if (realTimeCompatibleUsers.isNotEmpty) {
+      // ── PRIORITY 1: REAL-TIME ACTIVE ATRIUM SEARCHERS ONLY ──
+      // Never match random users who are not actively searching in Atrium.
+      if (realTimeSearcherModels.isNotEmpty) {
         final scoredCandidates = <UserModel, int>{};
-        for (final candidate in realTimeCompatibleUsers) {
+        for (final candidate in realTimeSearcherModels) {
           final candidateSurvey = candidate.atriumSurvey != null
               ? AtriumSurveyModel.fromJson(candidate.atriumSurvey!)
               : null;
-          final score = AtriumSurveyModel.calculateCompatibility(
+          scoredCandidates[candidate] = AtriumSurveyModel.calculateCompatibility(
             _mySurvey,
             candidateSurvey,
           );
-          scoredCandidates[candidate] = score;
         }
 
-        realTimeCompatibleUsers.sort((a, b) {
+        realTimeSearcherModels.sort((a, b) {
           final scoreA = scoredCandidates[a] ?? 70;
           final scoreB = scoredCandidates[b] ?? 70;
           return scoreB.compareTo(scoreA);
         });
 
-        final topCandidate = realTimeCompatibleUsers.first;
-        final matchScore = scoredCandidates[topCandidate] ?? 85;
+        for (final candidate in realTimeSearcherModels) {
+          if (!isSearchActive()) return false;
+          final peerId = candidate.userId;
+          if (peerId == null) continue;
 
-        // Cleanup search presence
-        _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
-        _fbDb.ref('AtriumActiveSearches').child(_myUserId!).remove().catchError((_) {});
+          // Verify peer is STILL actively searching right now before pairing
+          try {
+            final peerStatusSnap = await _fbDb
+                .ref('Users/$peerId/atriumStatus')
+                .get()
+                .timeout(const Duration(seconds: 3));
+            if (!isSearchActive()) return false;
+            if (peerStatusSnap.value != 'searching') {
+              continue;
+            }
+          } catch (_) {
+            continue;
+          }
 
-        setState(() {
-          _matchState = AtriumMatchState.matched;
-          _matchedUser = topCandidate;
-          _matchedScore = matchScore;
-        });
+          final matchScore = scoredCandidates[candidate] ?? 85;
+          if (!isSearchActive()) return false;
 
-        await _connectWithPeer(topCandidate);
-        return true;
+          // Cleanup our own search presence
+          _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
+          _fbDb.ref('Users/$_myUserId/atriumSearchTime').remove().catchError((_) {});
+          _fbDb.ref('AtriumActiveSearches').child(_myUserId!).remove().catchError((_) {});
+
+          setState(() {
+            _matchState = AtriumMatchState.matched;
+            _matchedUser = candidate;
+            _matchedScore = matchScore;
+          });
+
+          await _connectWithPeer(candidate, epoch: epoch);
+          return true;
+        }
       }
 
-      // ── PRIORITY 2: QUEUED CANDIDATES ──
+      // ── PRIORITY 2: QUEUED CANDIDATES (ATOMIC CLAIM) ──
       if (queuedCandidates.isNotEmpty) {
         final scoredQueued = <Map<String, dynamic>, int>{};
         for (final qc in queuedCandidates) {
@@ -553,68 +658,122 @@ class _HeartScreenState extends State<HeartScreen>
           return timeA.compareTo(timeB);
         });
 
-        final topQueued = queuedCandidates.first;
-        final peerUserId = topQueued['userId'] as String;
-        final peerAnonymousName =
-            topQueued['anonymousName'] as String? ?? 'Anonymous Peer';
-        final matchScore = scoredQueued[topQueued] ?? 85;
+        for (final topQueued in queuedCandidates) {
+          if (!isSearchActive()) return false;
 
-        final sessionId =
-            'heart_${DateTime.now().millisecondsSinceEpoch}_${_myUserId!.substring(0, 4)}';
-        final session = SessionModel(
-          sessionId: sessionId,
-          sessionInitiatorId: _myUserId,
-          sessionInitiatorAnonymousName: _myAnonymousName,
-          receiverId: peerUserId,
-          receiverAnonymousName: peerAnonymousName,
-          members: [_myUserId!, peerUserId],
-          membersToCharacterMap: {
-            _myUserId!: _myAnonymousName,
-            peerUserId: peerAnonymousName,
-          },
-          category: 'HeartConnect',
-          isActive: true,
-          sessionStartTime: DateTime.now().millisecondsSinceEpoch,
-        );
+          final peerUserId = topQueued['userId'] as String;
+          final peerAnonymousName =
+              topQueued['anonymousName'] as String? ?? 'Anonymous Peer';
+          final matchScore = scoredQueued[topQueued] ?? 85;
+          final sessionId =
+              'heart_${DateTime.now().millisecondsSinceEpoch}_${_myUserId!.substring(0, 4)}';
 
-        // Save session in database
-        await _fbDb.ref('Sessions').child(session.sessionId!).set(session.toJson()).catchError((_) {});
+          final matchUpdate = {
+            'status': 'matched',
+            'matchedWithUserId': _myUserId,
+            'matchedUserName': _myAnonymousName,
+            'matchedScore': matchScore,
+            'sessionId': sessionId,
+            'matchedTimestamp': ServerValue.timestamp,
+          };
 
-        final matchUpdate = {
-          'status': 'matched',
-          'matchedWithUserId': _myUserId,
-          'matchedUserName': _myAnonymousName,
-          'matchedScore': matchScore,
-          'sessionId': session.sessionId,
-          'matchedTimestamp': ServerValue.timestamp,
-        };
-
-        // Notify queued peer on both potential nodes
-        _fbDb.ref('Users/$peerUserId/atriumQueue').update(matchUpdate).catchError((_) {});
-        _fbDb.ref('AtriumQueue').child(peerUserId).update(matchUpdate).catchError((_) {});
-
-        // Cleanup my own search presence
-        _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
-        _fbDb.ref('AtriumActiveSearches').child(_myUserId!).remove().catchError((_) {});
-
-        _hasNavigatedAway = true;
-        setState(() {
-          _matchState = AtriumMatchState.matched;
-          _matchedUser = UserModel(
-            userId: peerUserId,
-            anonymousName: peerAnonymousName,
-          );
-          _matchedScore = matchScore;
-        });
-
-        Future.delayed(const Duration(milliseconds: 1400), () {
-          if (mounted) {
-            context.push('/chat/${session.sessionId}');
+          // Atomically claim the peer's queue node so two searchers never double-match
+          // and a peer who just cancelled cannot be ghost-matched.
+          bool claimed = false;
+          try {
+            final txResult = await _fbDb
+                .ref('Users/$peerUserId/atriumQueue')
+                .runTransaction((currentData) {
+              if (currentData == null) return Transaction.abort();
+              final map = Map<dynamic, dynamic>.from(currentData as Map);
+              if (map['status'] != 'waiting') return Transaction.abort();
+              map.addAll(matchUpdate);
+              return Transaction.success(map);
+            });
+            claimed = txResult.committed;
+          } catch (_) {
+            claimed = false;
           }
-        });
-        return true;
+
+          if (!claimed) continue;
+
+          // If WE cancelled while the transaction was in flight, roll back peer's queue status
+          if (!isSearchActive()) {
+            _fbDb.ref('Users/$peerUserId/atriumQueue').update({
+              'status': 'waiting',
+              'matchedWithUserId': null,
+              'matchedUserName': null,
+              'matchedScore': null,
+              'sessionId': null,
+            }).catchError((_) {});
+            return false;
+          }
+
+          final session = SessionModel(
+            sessionId: sessionId,
+            sessionInitiatorId: _myUserId,
+            sessionInitiatorAnonymousName: _myAnonymousName,
+            receiverId: peerUserId,
+            receiverAnonymousName: peerAnonymousName,
+            members: [_myUserId!, peerUserId],
+            membersToCharacterMap: {
+              _myUserId!: _myAnonymousName,
+              peerUserId: peerAnonymousName,
+            },
+            category: 'HeartConnect',
+            isActive: true,
+            sessionStartTime: DateTime.now().millisecondsSinceEpoch,
+          );
+
+          await _fbDb
+              .ref('Sessions')
+              .child(session.sessionId!)
+              .set(session.toJson())
+              .catchError((_) {});
+
+          _fbDb
+              .ref('AtriumQueue')
+              .child(peerUserId)
+              .update(matchUpdate)
+              .catchError((_) {});
+
+          // Cleanup my own search presence & listeners
+          _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
+          _fbDb.ref('Users/$_myUserId/atriumSearchTime').remove().catchError((_) {});
+          _fbDb.ref('AtriumActiveSearches').child(_myUserId!).remove().catchError((_) {});
+          _queueSubscription?.cancel();
+          _rootQueueSubscription?.cancel();
+          _sessionSubscription?.cancel();
+          _receiverSessionSub?.cancel();
+          _initiatorSessionSub?.cancel();
+
+          _hasNavigatedAway = true;
+          setState(() {
+            _matchState = AtriumMatchState.matched;
+            _matchedUser = UserModel(
+              userId: peerUserId,
+              anonymousName: peerAnonymousName,
+            );
+            _matchedScore = matchScore;
+          });
+
+          Future.delayed(const Duration(milliseconds: 1400), () async {
+            if (!mounted || epoch != _searchEpoch) return;
+            await context.push('/chat/${session.sessionId}');
+            if (!mounted) return;
+            setState(() {
+              _hasNavigatedAway = false;
+              _matchState = AtriumMatchState.idle;
+            });
+            _fetchHistory();
+          });
+          return true;
+        }
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _isPollingMatch = false;
+    }
 
     return false;
   }
@@ -736,21 +895,39 @@ class _HeartScreenState extends State<HeartScreen>
       }
 
       // 2. Check active Sessions node for a recently formed session with current user
-      DataSnapshot? sessionsSnap;
+      //    using rule-permitted indexed queries (receiverId & sessionInitiatorId).
+      final sessionEntries = <String, Map<dynamic, dynamic>>{};
       try {
-        sessionsSnap = await _fbDb.ref('Sessions').get();
+        final results = await Future.wait([
+          _fbDb
+              .ref('Sessions')
+              .orderByChild('receiverId')
+              .equalTo(_myUserId)
+              .get(),
+          _fbDb
+              .ref('Sessions')
+              .orderByChild('sessionInitiatorId')
+              .equalTo(_myUserId)
+              .get(),
+        ]);
+        for (final snap in results) {
+          if (snap.exists && snap.value != null) {
+            final m = Map<dynamic, dynamic>.from(snap.value as Map);
+            for (final e in m.entries) {
+              if (e.value is Map) {
+                sessionEntries[e.key.toString()] =
+                    Map<dynamic, dynamic>.from(e.value as Map);
+              }
+            }
+          }
+        }
       } catch (_) {}
 
-      if (sessionsSnap != null &&
-          sessionsSnap.exists &&
-          sessionsSnap.value != null) {
-        final map = Map<dynamic, dynamic>.from(sessionsSnap.value as Map);
+      if (sessionEntries.isNotEmpty) {
         final queueStart = _queueEntryTime?.millisecondsSinceEpoch ?? 0;
-        for (final entry in map.entries) {
+        for (final entry in sessionEntries.entries) {
           try {
-            final session = SessionModel.fromJson(
-              Map<dynamic, dynamic>.from(entry.value as Map),
-            );
+            final session = SessionModel.fromJson(entry.value);
             if (session.sessionId != null &&
                 session.sessionId!.startsWith('heart_') &&
                 session.isActive &&
@@ -760,8 +937,11 @@ class _HeartScreenState extends State<HeartScreen>
                   session.sessionStartTime! >= queueStart - 10000) {
                 _hasNavigatedAway = true;
                 _queueSubscription?.cancel();
+                _rootQueueSubscription?.cancel();
                 _queueElapsedTimer?.cancel();
                 _sessionSubscription?.cancel();
+                _receiverSessionSub?.cancel();
+                _initiatorSessionSub?.cancel();
                 _fbDb.ref('Users/$_myUserId/atriumQueue').remove().catchError((_) {});
                 _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
                 _fbDb.ref('AtriumQueue').child(_myUserId!).remove().catchError((_) {});
@@ -1129,13 +1309,19 @@ class _HeartScreenState extends State<HeartScreen>
 
   /// Leave the Atrium Standby Queue
   Future<void> _leaveQueue() async {
+    _searchEpoch++;
+    _isPollingMatch = false;
     _searchTimer?.cancel();
     _queueElapsedTimer?.cancel();
     _queueSubscription?.cancel();
+    _rootQueueSubscription?.cancel();
     _sessionSubscription?.cancel();
+    _receiverSessionSub?.cancel();
+    _initiatorSessionSub?.cancel();
 
     if (_myUserId != null) {
       _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
+      _fbDb.ref('Users/$_myUserId/atriumSearchTime').remove().catchError((_) {});
       _fbDb.ref('Users/$_myUserId/atriumQueue').remove().catchError((_) {});
       _fbDb.ref('AtriumQueue').child(_myUserId!).remove().catchError((_) {});
       _fbDb.ref('AtriumActiveSearches').child(_myUserId!).remove().catchError((_) {});
@@ -1155,17 +1341,27 @@ class _HeartScreenState extends State<HeartScreen>
   /// Listen for match events on current user's queue entry
   void _listenToQueue() {
     _queueSubscription?.cancel();
+    _rootQueueSubscription?.cancel();
     if (_myUserId == null) return;
 
     void handleQueueData(Map<dynamic, dynamic> data) {
       if (!mounted || _hasNavigatedAway) return;
+      if (_matchState != AtriumMatchState.queued &&
+          _matchState != AtriumMatchState.searching) {
+        return;
+      }
       final status = data['status'] as String?;
       final sessionId = data['sessionId'] as String?;
 
       if (status == 'matched' && sessionId != null) {
+        _searchEpoch++;
+        _searchTimer?.cancel();
         _queueElapsedTimer?.cancel();
         _queueSubscription?.cancel();
+        _rootQueueSubscription?.cancel();
         _sessionSubscription?.cancel();
+        _receiverSessionSub?.cancel();
+        _initiatorSessionSub?.cancel();
         _hasNavigatedAway = true;
 
         final peerName =
@@ -1173,10 +1369,12 @@ class _HeartScreenState extends State<HeartScreen>
         final score = data['matchedScore'] as int? ?? 85;
         final peerUserId = data['matchedWithUserId'] as String?;
 
-        // Clean up self from queue
+        // Clean up self from queue & search presence
         _fbDb.ref('Users/$_myUserId/atriumQueue').remove().catchError((_) {});
         _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
+        _fbDb.ref('Users/$_myUserId/atriumSearchTime').remove().catchError((_) {});
         _fbDb.ref('AtriumQueue').child(_myUserId!).remove().catchError((_) {});
+        _fbDb.ref('AtriumActiveSearches').child(_myUserId!).remove().catchError((_) {});
 
         setState(() {
           _matchState = AtriumMatchState.matched;
@@ -1187,10 +1385,15 @@ class _HeartScreenState extends State<HeartScreen>
           _matchedScore = score;
         });
 
-        Future.delayed(const Duration(milliseconds: 1400), () {
-          if (mounted) {
-            context.push('/chat/$sessionId');
-          }
+        Future.delayed(const Duration(milliseconds: 1400), () async {
+          if (!mounted) return;
+          await context.push('/chat/$sessionId');
+          if (!mounted) return;
+          setState(() {
+            _hasNavigatedAway = false;
+            _matchState = AtriumMatchState.idle;
+          });
+          _fetchHistory();
         });
       }
     }
@@ -1208,9 +1411,13 @@ class _HeartScreenState extends State<HeartScreen>
       }
     }, onError: (_) {});
 
-    // 2. Also listen on AtriumQueue fallback safely
+    // 2. Also listen on AtriumQueue fallback safely (stored so it cancels cleanly)
     try {
-      _fbDb.ref('AtriumQueue').child(_myUserId!).onValue.listen((event) {
+      _rootQueueSubscription = _fbDb
+          .ref('AtriumQueue')
+          .child(_myUserId!)
+          .onValue
+          .listen((event) {
         if (event.snapshot.exists && event.snapshot.value != null) {
           try {
             final data = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
@@ -1221,15 +1428,26 @@ class _HeartScreenState extends State<HeartScreen>
     } catch (_) {}
   }
 
-  /// Backup listener for new active sessions while in queue
+  /// Backup listener for new active sessions while searching or in queue.
+  /// Uses indexed per-user queries permitted by RTDB security rules.
   void _listenForSessionWhileQueued() {
     _sessionSubscription?.cancel();
-    _sessionSubscription = _fbDb.ref('Sessions').onValue.listen((event) {
-      if (!mounted || _hasNavigatedAway || _matchState != AtriumMatchState.queued) {
+    _receiverSessionSub?.cancel();
+    _initiatorSessionSub?.cancel();
+    if (_myUserId == null) return;
+
+    void handleSessionsSnapshot(DataSnapshot snapshot) {
+      if (!mounted || _hasNavigatedAway) return;
+      if (_matchState != AtriumMatchState.queued &&
+          _matchState != AtriumMatchState.searching) {
         return;
       }
-      if (!event.snapshot.exists || event.snapshot.value == null) return;
-      final map = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
+      if (!snapshot.exists || snapshot.value == null) return;
+      final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
+
+      final cutoffTime = _matchState == AtriumMatchState.queued
+          ? (_queueEntryTime?.millisecondsSinceEpoch ?? 0) - 5000
+          : DateTime.now().millisecondsSinceEpoch - 15000;
 
       for (final entry in map.entries) {
         try {
@@ -1241,21 +1459,28 @@ class _HeartScreenState extends State<HeartScreen>
             continue;
           }
           if (!session.isActive) continue;
-          if (session.members == null ||
-              !session.members!.contains(_myUserId)) {
-            continue;
-          }
+          final isMember = (session.members != null &&
+                  session.members!.contains(_myUserId)) ||
+              session.receiverId == _myUserId ||
+              session.sessionInitiatorId == _myUserId;
+          if (!isMember) continue;
 
-          final queueStart = _queueEntryTime?.millisecondsSinceEpoch ?? 0;
           if (session.sessionStartTime != null &&
-              session.sessionStartTime! >= queueStart - 5000) {
+              session.sessionStartTime! >= cutoffTime) {
+            _searchEpoch++;
             _hasNavigatedAway = true;
+            _searchTimer?.cancel();
             _queueSubscription?.cancel();
+            _rootQueueSubscription?.cancel();
             _queueElapsedTimer?.cancel();
             _sessionSubscription?.cancel();
+            _receiverSessionSub?.cancel();
+            _initiatorSessionSub?.cancel();
             _fbDb.ref('Users/$_myUserId/atriumQueue').remove().catchError((_) {});
             _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
+            _fbDb.ref('Users/$_myUserId/atriumSearchTime').remove().catchError((_) {});
             _fbDb.ref('AtriumQueue').child(_myUserId!).remove().catchError((_) {});
+            _fbDb.ref('AtriumActiveSearches').child(_myUserId!).remove().catchError((_) {});
 
             String peerName = 'Anonymous Match';
             String? peerId;
@@ -1268,7 +1493,7 @@ class _HeartScreenState extends State<HeartScreen>
                 }
               }
             }
-            peerId ??= session.members!.firstWhere(
+            peerId ??= session.members?.firstWhere(
               (m) => m != _myUserId,
               orElse: () => '',
             );
@@ -1282,21 +1507,98 @@ class _HeartScreenState extends State<HeartScreen>
               _matchedScore = 88;
             });
 
-            Future.delayed(const Duration(milliseconds: 1400), () {
-              if (mounted) {
-                context.push('/chat/${session.sessionId}');
-              }
+            Future.delayed(const Duration(milliseconds: 1400), () async {
+              if (!mounted) return;
+              await context.push('/chat/${session.sessionId}');
+              if (!mounted) return;
+              setState(() {
+                _hasNavigatedAway = false;
+                _matchState = AtriumMatchState.idle;
+              });
+              _fetchHistory();
             });
             return;
           }
         } catch (_) {}
       }
-    }, onError: (_) {});
+    }
+
+    _receiverSessionSub = _fbDb
+        .ref('Sessions')
+        .orderByChild('receiverId')
+        .equalTo(_myUserId)
+        .onValue
+        .listen((event) => handleSessionsSnapshot(event.snapshot),
+            onError: (_) {});
+
+    _initiatorSessionSub = _fbDb
+        .ref('Sessions')
+        .orderByChild('sessionInitiatorId')
+        .equalTo(_myUserId)
+        .onValue
+        .listen((event) => handleSessionsSnapshot(event.snapshot),
+            onError: (_) {});
   }
 
-  /// Automatically connect directly with candidate
-  Future<void> _connectWithPeer(UserModel peer) async {
+  /// Automatically connect directly with candidate and open chat session
+  Future<void> _connectWithPeer(UserModel peer, {int? epoch}) async {
     if (_myUserId == null || peer.userId == null) return;
+    final activeEpoch = epoch ?? _searchEpoch;
+    bool isStillActive() =>
+        mounted && activeEpoch == _searchEpoch && !_hasNavigatedAway;
+
+    Future<void> openChatSession(String sessionId) async {
+      if (!isStillActive()) return;
+      _hasNavigatedAway = true;
+      await Future.delayed(const Duration(milliseconds: 1200));
+      if (!mounted || activeEpoch != _searchEpoch) return;
+      await context.push('/chat/$sessionId');
+      if (!mounted) return;
+      setState(() {
+        _hasNavigatedAway = false;
+        _matchState = AtriumMatchState.idle;
+      });
+      _fetchHistory();
+    }
+
+    Future<void> createAndOpenDirectSession() async {
+      if (!isStillActive()) return;
+      final peerUserId = peer.userId!;
+      final peerAnonymousName = peer.anonymousName ?? 'Anonymous Peer';
+      final sessionId =
+          'heart_${DateTime.now().millisecondsSinceEpoch}_${_myUserId!.substring(0, 4)}';
+      final session = SessionModel(
+        sessionId: sessionId,
+        sessionInitiatorId: _myUserId,
+        sessionInitiatorAnonymousName: _myAnonymousName,
+        receiverId: peerUserId,
+        receiverAnonymousName: peerAnonymousName,
+        members: [_myUserId!, peerUserId],
+        membersToCharacterMap: {
+          _myUserId!: _myAnonymousName,
+          peerUserId: peerAnonymousName,
+        },
+        category: 'HeartConnect',
+        isActive: true,
+        sessionStartTime: DateTime.now().millisecondsSinceEpoch,
+      );
+
+      await _fbDb.ref('Sessions').child(sessionId).set(session.toJson());
+      if (!isStillActive()) return;
+
+      final matchUpdate = {
+        'status': 'matched',
+        'matchedWithUserId': _myUserId,
+        'matchedUserName': _myAnonymousName,
+        'matchedScore': _matchedScore,
+        'sessionId': sessionId,
+        'matchedTimestamp': ServerValue.timestamp,
+      };
+      _fbDb.ref('Users/$peerUserId/atriumQueue').update(matchUpdate).catchError((_) {});
+      _fbDb.ref('AtriumQueue').child(peerUserId).update(matchUpdate).catchError((_) {});
+
+      await openChatSession(sessionId);
+    }
 
     try {
       await _sessionManager.sendConnectionRequest(
@@ -1304,21 +1606,37 @@ class _HeartScreenState extends State<HeartScreen>
         senderAnonymousName: _myAnonymousName,
         senderGender: _myGender,
         receiverId: peer.userId!,
-        receiverAnonymousName: peer.anonymousName!,
+        receiverAnonymousName: peer.anonymousName ?? 'Anonymous Peer',
         category: 'Atrium Direct',
         fragmentType: 'HEART',
       );
+      if (!isStillActive()) return;
 
-      // Listen for acceptance
-      _listenForAcceptedSession(peer.userId!);
+      // Direct Atrium Match: create the heart_ session immediately so neither user hangs
+      await createAndOpenDirectSession();
     } on ConnectionRequestBlockedException catch (error) {
-      if (!mounted) return;
+      if (!isStillActive()) return;
+
+      if (error.reason == ConnectionRequestBlockReason.userBanned) {
+        setState(() {
+          _hasNavigatedAway = false;
+          _matchState = AtriumMatchState.idle;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error.customMessage ??
+                  'Your account is currently restricted from starting new chats.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
 
       if (error.reason == ConnectionRequestBlockReason.sessionExists &&
           error.session?.sessionId != null) {
-        // Direct existing session found → enter immediately
-        _hasNavigatedAway = true;
-        context.push('/chat/${error.session!.sessionId}');
+        await openChatSession(error.session!.sessionId!);
         return;
       }
 
@@ -1331,6 +1649,7 @@ class _HeartScreenState extends State<HeartScreen>
             _myUserId!,
             _myAnonymousName,
           );
+          if (!isStillActive()) return;
           await _fbDb
               .ref('Sessions')
               .child(session.sessionId!)
@@ -1344,85 +1663,69 @@ class _HeartScreenState extends State<HeartScreen>
             'statusTimestamp': ServerValue.timestamp,
           });
 
-          _hasNavigatedAway = true;
-          if (mounted) {
-            context.push('/chat/${session.sessionId}');
-          }
+          await openChatSession(session.sessionId!);
           return;
         } catch (_) {}
       }
 
-      // If outgoing already pending, listen for session creation
-      _listenForAcceptedSession(peer.userId!);
+      // Outgoing request already pending or fallback: create direct session so user never hangs
+      await createAndOpenDirectSession();
     } catch (_) {
-      // Fallback: listen for session
-      _listenForAcceptedSession(peer.userId!);
+      if (!isStillActive()) return;
+      try {
+        await createAndOpenDirectSession();
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _hasNavigatedAway = false;
+            _matchState = AtriumMatchState.idle;
+          });
+        }
+      }
     }
   }
 
-  /// Listen for a session created between this user and the peer
-  void _listenForAcceptedSession(String peerId) {
-    _sessionSubscription?.cancel();
-    _sessionSubscription = _fbDb.ref('Sessions').onValue.listen((event) {
-      if (!mounted || _hasNavigatedAway) return;
-      if (!event.snapshot.exists || event.snapshot.value == null) return;
-      final map = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
-
-      for (final entry in map.entries) {
-        try {
-          final session = SessionModel.fromJson(
-            Map<dynamic, dynamic>.from(entry.value as Map),
-          );
-          if (session.sessionId == null ||
-              !session.sessionId!.startsWith('heart_')) {
-            continue;
-          }
-          if (!session.isActive) {
-            continue;
-          }
-          if (session.members == null ||
-              !session.members!.contains(_myUserId) ||
-              !session.members!.contains(peerId)) {
-            continue;
-          }
-
-          // Session created! Automatically navigate to chat
-          _hasNavigatedAway = true;
-          _sessionSubscription?.cancel();
-          if (mounted) {
-            context.push('/chat/${session.sessionId}');
-          }
-          return;
-        } catch (_) {}
-      }
-    }, onError: (_) {});
-  }
-
   void _cancelMatch() {
+    _searchEpoch++;
+    _isPollingMatch = false;
+    _hasNavigatedAway = false;
     _searchTimer?.cancel();
     _searchTimeoutTimer?.cancel();
+    _queueSubscription?.cancel();
+    _rootQueueSubscription?.cancel();
     _sessionSubscription?.cancel();
+    _receiverSessionSub?.cancel();
+    _initiatorSessionSub?.cancel();
     if (_myUserId != null) {
       _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
       _fbDb.ref('Users/$_myUserId/atriumSearchTime').remove().catchError((_) {});
       _fbDb.ref('AtriumActiveSearches').child(_myUserId!).remove().catchError((_) {});
     }
-    setState(() {
-      _matchState = AtriumMatchState.idle;
-      _searchSecondsRemaining = 30;
-      _matchedUser = null;
-      _matchedScore = null;
-    });
+    if (mounted) {
+      setState(() {
+        _matchState = AtriumMatchState.idle;
+        _searchSecondsRemaining = 30;
+        _matchedUser = null;
+        _matchedScore = null;
+      });
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     LogsService().stopTracking('atrium');
+    _searchEpoch++;
+    _isPollingMatch = false;
+    _connectivitySub?.cancel();
     _searchTimer?.cancel();
     _searchTimeoutTimer?.cancel();
     _queueElapsedTimer?.cancel();
     _sessionSubscription?.cancel();
+    _receiverSessionSub?.cancel();
+    _initiatorSessionSub?.cancel();
     _queueSubscription?.cancel();
+    _rootQueueSubscription?.cancel();
     if (_myUserId != null) {
       _fbDb.ref('Users/$_myUserId/atriumStatus').remove().catchError((_) {});
       _fbDb.ref('Users/$_myUserId/atriumSearchTime').remove().catchError((_) {});
@@ -1447,16 +1750,51 @@ class _HeartScreenState extends State<HeartScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: NB.bg,
-      child: SafeArea(
-        child: switch (_matchState) {
-          AtriumMatchState.idle => _buildIdleUI(),
-          AtriumMatchState.searching => _buildSearchingUI(),
-          AtriumMatchState.queued => _buildQueuedUI(),
-          AtriumMatchState.matched => _buildMatchedUI(),
-          AtriumMatchState.noMatch => _buildNoMatchUI(),
-        },
+    return PopScope(
+      canPop: _matchState != AtriumMatchState.searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _matchState == AtriumMatchState.searching) {
+          _cancelMatch();
+        }
+      },
+      child: Container(
+        color: NB.bg,
+        child: SafeArea(
+          child: Column(
+            children: [
+              if (!_isConnected)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  color: Colors.amber,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.wifi_off_rounded, size: 14, color: Colors.black),
+                      const SizedBox(width: 6),
+                      Text(
+                        'CONNECTION LOST · RECONNECTING...',
+                        style: NB.mono(
+                          size: 10,
+                          color: Colors.black,
+                          weight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: switch (_matchState) {
+                  AtriumMatchState.idle => _buildIdleUI(),
+                  AtriumMatchState.searching => _buildSearchingUI(),
+                  AtriumMatchState.queued => _buildQueuedUI(),
+                  AtriumMatchState.matched => _buildMatchedUI(),
+                  AtriumMatchState.noMatch => _buildNoMatchUI(),
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1478,6 +1816,10 @@ class _HeartScreenState extends State<HeartScreen>
         children: [
           NBPressable(
             onTap: () {
+              if (_matchState == AtriumMatchState.searching) {
+                _cancelMatch();
+                return;
+              }
               if (_matchState == AtriumMatchState.queued) {
                 context.go('/vent');
                 return;
@@ -1503,48 +1845,54 @@ class _HeartScreenState extends State<HeartScreen>
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          const SizedBox(width: 10),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'ATRIUM',
-                    style: NB.heading(size: 20, color: NB.textPrimary),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: _matchState == AtriumMatchState.queued
-                          ? NB.acidLime
-                          : NB.hotPinkContainer,
-                      borderRadius: NB.radiusXs,
-                      border: Border.all(color: NB.borderBlack, width: 1.5),
-                    ),
-                    child: Text(
-                      _matchState == AtriumMatchState.queued
-                          ? 'WAITING LIST'
-                          : 'DIRECT MATCH',
-                      style: NB.mono(
-                        size: 9,
-                        color: _matchState == AtriumMatchState.queued
-                            ? NB.deepBlack
-                            : Colors.white,
-                        weight: FontWeight.w700,
+                  Row(
+                    children: [
+                      Text(
+                        'ATRIUM',
+                        style: NB.heading(size: 20, color: NB.textPrimary),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: _matchState == AtriumMatchState.queued
+                              ? NB.acidLime
+                              : NB.hotPinkContainer,
+                          borderRadius: NB.radiusXs,
+                          border: Border.all(color: NB.borderBlack, width: 1.5),
+                        ),
+                        child: Text(
+                          _matchState == AtriumMatchState.queued
+                              ? 'WAITING LIST'
+                              : 'DIRECT MATCH',
+                          style: NB.mono(
+                            size: 9,
+                            color: _matchState == AtriumMatchState.queued
+                                ? NB.deepBlack
+                                : Colors.white,
+                            weight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    'VERIFIED VIBE LOUNGE',
+                    style: NB.mono(size: 9, color: NB.textHint, weight: FontWeight.w400),
                   ),
                 ],
               ),
-              Text(
-                'VERIFIED VIBE LOUNGE',
-                style: NB.mono(size: 9, color: NB.textHint, weight: FontWeight.w400),
-              ),
-            ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: 8),
           NBPressable(
             onTap: () async {
               await context.push('/atrium-survey');
@@ -1725,14 +2073,36 @@ class _HeartScreenState extends State<HeartScreen>
       final addedIds = <String>{};
 
       try {
-        final snapshot = await sessionsRef.get().timeout(
-          const Duration(seconds: 8),
-        );
-        if (snapshot.exists && snapshot.value != null) {
-          final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
-          for (final entry in map.entries) {
+        final querySnaps = await Future.wait([
+          sessionsRef
+              .orderByChild('sessionInitiatorId')
+              .equalTo(_myUserId)
+              .get()
+              .timeout(const Duration(seconds: 8)),
+          sessionsRef
+              .orderByChild('receiverId')
+              .equalTo(_myUserId)
+              .get()
+              .timeout(const Duration(seconds: 8)),
+        ]);
+
+        final mergedEntries = <String, Map<dynamic, dynamic>>{};
+        for (final snapshot in querySnaps) {
+          if (snapshot.exists && snapshot.value != null) {
+            final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
+            for (final entry in map.entries) {
+              if (entry.value is Map) {
+                mergedEntries[entry.key.toString()] =
+                    Map<dynamic, dynamic>.from(entry.value as Map);
+              }
+            }
+          }
+        }
+
+        if (mergedEntries.isNotEmpty) {
+          for (final entry in mergedEntries.entries) {
             try {
-              final sessionData = Map<dynamic, dynamic>.from(entry.value as Map);
+              final sessionData = entry.value;
               final session = SessionModel.fromJson(sessionData);
 
               // Filter ONLY sessions connected in Atrium
@@ -1854,21 +2224,21 @@ class _HeartScreenState extends State<HeartScreen>
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: NB.electricPurple.withValues(alpha: 0.15),
+                color: NB.electricPurple,
                 borderRadius: NB.radiusMd,
-                border: Border.all(color: NB.electricPurple, width: 2.5),
+                border: Border.all(color: NB.borderBlack, width: 2.5),
                 boxShadow: const [
                   BoxShadow(
-                    color: NB.electricPurple,
+                    color: NB.borderBlack,
                     offset: Offset(4, 4),
                     blurRadius: 0,
                   ),
                 ],
               ),
               child: const Icon(
-                Icons.mark_chat_unread_rounded,
+                Icons.forum_rounded,
                 size: 38,
-                color: NB.electricPurple,
+                color: Colors.white,
               ),
             ),
             const SizedBox(height: 20),
@@ -1937,18 +2307,62 @@ class _HeartScreenState extends State<HeartScreen>
                       padding: const EdgeInsets.all(14),
                       child: Row(
                         children: [
-                          NBGlanceAvatar(
-                            initial: (s.peerName != null && s.peerName!.trim().isNotEmpty)
-                                ? s.peerName!.trim()[0].toUpperCase()
-                                : 'A',
-                            size: 42,
-                            bg: isBlocked ? AppColors.error : NB.surfaceHigh,
-                            boxShadow: [
-                              BoxShadow(
-                                color: isBlocked ? AppColors.error : NB.electricPurple,
-                                offset: const Offset(3, 3),
-                                blurRadius: 0,
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              NBGlanceAvatar(
+                                initial: () {
+                                  final clean = (s.peerName ?? '')
+                                      .trim()
+                                      .replaceFirst(RegExp(r'^@+'), '');
+                                  return clean.isNotEmpty
+                                      ? clean[0].toUpperCase()
+                                      : 'A';
+                                }(),
+                                size: 42,
+                                bg: isBlocked
+                                    ? AppColors.error
+                                    : (online ? null : NB.surfaceHigh),
+                                gradient: (!isBlocked && online)
+                                    ? const LinearGradient(
+                                        colors: [NB.electricPurple, NB.atriumPink],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      )
+                                    : null,
+                                textColor: isBlocked || online
+                                    ? Colors.white
+                                    : NB.textSecondary,
+                                borderColor: (!isBlocked && online)
+                                    ? NB.acidLime
+                                    : NB.borderBlack,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: isBlocked
+                                        ? AppColors.error
+                                        : (online ? NB.acidLime : NB.borderBlack),
+                                    offset: const Offset(3, 3),
+                                    blurRadius: 0,
+                                  ),
+                                ],
                               ),
+                              if (!isBlocked && online)
+                                Positioned(
+                                  right: -2,
+                                  bottom: -2,
+                                  child: Container(
+                                    width: 12,
+                                    height: 12,
+                                    decoration: BoxDecoration(
+                                      color: NB.acidLime,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: NB.borderBlack,
+                                        width: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                           const SizedBox(width: 12),
@@ -2132,11 +2546,15 @@ class _HeartScreenState extends State<HeartScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const NBTiltPill(
-                  label: 'ZERO SWIPES // INSTANT SPARK',
-                  bg: NB.acidLime,
-                  textColor: NB.deepBlack,
-                  angleRadians: -0.015,
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: NBTiltPill(
+                    label: 'ZERO SWIPES // INSTANT SPARK',
+                    bg: NB.acidLime,
+                    textColor: NB.deepBlack,
+                    angleRadians: -0.015,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -2485,11 +2903,7 @@ class _HeartScreenState extends State<HeartScreen>
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildQueuedUI() {
-    final targetGender = _myGender.toLowerCase() == 'male'
-        ? 'FEMALE'
-        : _myGender.toLowerCase() == 'female'
-            ? 'MALE'
-            : 'ANY GENDER';
+    final targetGender = atriumTargetGenderLabel(_myGender);
 
     return Column(
       children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../theme/nb_design_system.dart';
+import '../../widgets/neo_brutalist_leaf_icon.dart';
 
 class TutorialScreen extends StatefulWidget {
   const TutorialScreen({super.key});
@@ -39,6 +40,7 @@ class _TutorialScreenState extends State<TutorialScreen> {
         'Express freely — chats leave no trace',
       ],
       'icon': '💫',
+      'useLeafIcon': true,
       'accent': NB.mintGreen,
       'accentFg': NB.deepBlack,
     },
@@ -171,16 +173,23 @@ class _TutorialScreenState extends State<TutorialScreen> {
                                     ),
                                   ),
                                 )
-                              : p['iconData'] != null
-                                  ? Icon(
-                                      p['iconData'] as IconData,
-                                      size: 44,
+                              : p['useLeafIcon'] == true
+                                  ? NeoBrutalistLeafIcon(
+                                      size: 46,
                                       color: pAccent,
+                                      outlineColor: NB.borderBlack,
+                                      strokeWidth: 2.0,
                                     )
-                                  : Text(
-                                      p['icon'] as String,
-                                      style: const TextStyle(fontSize: 44),
-                                    ),
+                                  : p['iconData'] != null
+                                      ? Icon(
+                                          p['iconData'] as IconData,
+                                          size: 44,
+                                          color: pAccent,
+                                        )
+                                      : Text(
+                                          p['icon'] as String,
+                                          style: const TextStyle(fontSize: 44),
+                                        ),
                         ),
                         const SizedBox(height: 20),
 

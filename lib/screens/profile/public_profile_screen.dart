@@ -6,6 +6,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../models/user_model.dart';
 import '../../models/safety_tip_model.dart';
 import '../../services/database_service.dart';
+import '../../services/session_manager.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
 import '../../models/behaviour_rating_model.dart';
@@ -32,12 +33,14 @@ class PublicProfileScreen extends StatefulWidget {
 
 class _PublicProfileScreenState extends State<PublicProfileScreen> {
   final _db = DatabaseService();
+  final _sessionManager = SessionManager();
   UserModel? _user;
   int _streak = 0;
   bool _isLoading = true;
   int _activeTab = 0;
   bool _isConnecting = false;
-  bool _isConnected = false;
+  // 'none' | 'pending_sent' | 'pending_received' | 'connected'
+  String _connectionStatus = 'none';
 
   bool get _isMe {
     final myUid = FirebaseAuth.instance.currentUser?.uid;
@@ -54,10 +57,42 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     try {
       final user = await _db.fetchUser(widget.userId);
       final streak = await _db.fetchUserStreak(widget.userId);
+
+      String connStatus = 'none';
+      final myUid = FirebaseAuth.instance.currentUser?.uid;
+      if (myUid != null && myUid != widget.userId) {
+        try {
+          final existingSession = await _sessionManager.findExistingSessionBetween(
+            firstUserId: myUid,
+            secondUserId: widget.userId,
+            fragmentType: 'VENTOUT',
+          );
+          if (existingSession?.sessionId != null) {
+            connStatus = 'connected';
+          } else {
+            final existingReq =
+                await _sessionManager.findExistingConnectionRequestBetween(
+              firstUserId: myUid,
+              secondUserId: widget.userId,
+            );
+            if (existingReq != null) {
+              if (existingReq.requestStatus == 'accepted') {
+                connStatus = 'connected';
+              } else if (existingReq.requestStatus == 'pending') {
+                connStatus = existingReq.senderId == myUid
+                    ? 'pending_sent'
+                    : 'pending_received';
+              }
+            }
+          }
+        } catch (_) {}
+      }
+
       if (mounted) {
         setState(() {
           _user = user;
           _streak = streak;
+          _connectionStatus = connStatus;
           _isLoading = false;
         });
       }
@@ -66,25 +101,83 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     }
   }
 
-  void _handleConnect() {
+  void _showSnack(String message, {Color? bg}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message, style: GoogleFonts.dmSans(color: Colors.white)),
+        backgroundColor: bg ?? AppColors.primary,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      ),
+    );
+  }
+
+  Future<void> _handleConnect() async {
+    final myUid = FirebaseAuth.instance.currentUser?.uid;
+    if (myUid == null || myUid == widget.userId) return;
+    if (_connectionStatus != 'none' || _isConnecting) return;
+
     setState(() => _isConnecting = true);
-    Future.delayed(const Duration(milliseconds: 600), () {
-      if (mounted) {
-        setState(() {
-          _isConnecting = false;
-          _isConnected = true;
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Connect request sent!', style: GoogleFonts.dmSans(color: Colors.white)),
-            backgroundColor: AppColors.primary,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          ),
-        );
+    try {
+      final me = await _db.fetchUser(myUid);
+      await _sessionManager.sendConnectionRequest(
+        senderId: myUid,
+        senderAnonymousName: me?.anonymousName ?? 'Anonymous',
+        senderGender: me?.gender ?? 'NA',
+        receiverId: widget.userId,
+        receiverAnonymousName: _user?.anonymousName ?? 'Anonymous',
+        category: 'Profile',
+        fragmentType: 'VENTOUT',
+      );
+      if (!mounted) return;
+      setState(() {
+        _isConnecting = false;
+        _connectionStatus = 'pending_sent';
+      });
+      _showSnack('Ping & Connect request sent!');
+    } on ConnectionRequestBlockedException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isConnecting = false;
+        switch (error.reason) {
+          case ConnectionRequestBlockReason.outgoingRequestExists:
+            _connectionStatus = 'pending_sent';
+            break;
+          case ConnectionRequestBlockReason.incomingRequestExists:
+            _connectionStatus = 'pending_received';
+            break;
+          case ConnectionRequestBlockReason.sessionExists:
+            _connectionStatus = 'connected';
+            break;
+          case ConnectionRequestBlockReason.userBanned:
+            break;
+        }
+      });
+      switch (error.reason) {
+        case ConnectionRequestBlockReason.outgoingRequestExists:
+          _showSnack('Request already sent and pending.');
+          break;
+        case ConnectionRequestBlockReason.incomingRequestExists:
+          _showSnack('This user already sent you a request. Check Notifications.');
+          break;
+        case ConnectionRequestBlockReason.sessionExists:
+          _showSnack('You are already connected with this user.');
+          break;
+        case ConnectionRequestBlockReason.userBanned:
+          _showSnack(
+            error.customMessage ??
+                'Your account is currently restricted from connecting.',
+            bg: AppColors.error,
+          );
+          break;
       }
-    });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isConnecting = false);
+      _showSnack('Failed to send request. Try again.', bg: AppColors.error);
+    }
   }
 
   void _showReportUserDialog() {
@@ -397,16 +490,40 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       );
     }
 
+    final isDone = _connectionStatus != 'none';
+    final label = switch (_connectionStatus) {
+      'connected' => 'Connected ✓',
+      'pending_sent' => 'Request Sent ✓',
+      'pending_received' => 'Request Received',
+      _ => 'Ping & Connect →',
+    };
+    final icon = switch (_connectionStatus) {
+      'connected' => Icons.check_rounded,
+      'pending_sent' => Icons.schedule_send_rounded,
+      'pending_received' => Icons.notifications_active_rounded,
+      _ => Icons.person_add_rounded,
+    };
+    final bg = switch (_connectionStatus) {
+      'connected' => NB.mintGreen,
+      'pending_sent' || 'pending_received' => NB.surfaceHigh,
+      _ => NB.electricPurple,
+    };
+    final textColor = switch (_connectionStatus) {
+      'connected' => NB.deepBlack,
+      'pending_sent' || 'pending_received' => NB.textSecondary,
+      _ => Colors.white,
+    };
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 40),
       child: NBButton(
-        label: _isConnected ? 'Connected ✓' : 'Ping & Connect →',
-        icon: _isConnected ? Icons.check_rounded : Icons.person_add_rounded,
-        bg: _isConnected ? NB.mintGreen : NB.electricPurple,
-        textColor: _isConnected ? NB.deepBlack : Colors.white,
+        label: label,
+        icon: icon,
+        bg: bg,
+        textColor: textColor,
         isLoading: _isConnecting,
         height: 48,
-        onTap: _isConnected || _isConnecting ? null : _handleConnect,
+        onTap: isDone || _isConnecting ? null : _handleConnect,
       ),
     );
   }

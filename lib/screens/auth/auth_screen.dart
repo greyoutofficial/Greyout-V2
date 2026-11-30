@@ -81,10 +81,12 @@ class _AuthScreenState extends State<AuthScreen>
         return 'Incorrect email or password.';
       case 'invalid-email':
         return 'The email address is not valid.';
-      case 'email-already-in-use':
-        return 'This email is already registered.';
       case 'user-disabled':
         return 'This account has been disabled.';
+      case 'user-deleted':
+        return e.message ?? 'This account was deleted by an administrator.';
+      case 'email-already-in-use':
+        return e.message ?? 'This email is already registered.';
       case 'too-many-requests':
         return 'Too many attempts. Try again later.';
       case 'operation-not-allowed':

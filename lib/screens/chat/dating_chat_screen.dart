@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -15,16 +14,14 @@ import '../../services/logs_service.dart';
 import '../../services/fcm_sender_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
+import '../../utils/local_file_reader.dart';
 import '../../utils/sound_utils.dart';
 import 'chat_asset_picker_sheets.dart';
 import 'chat_bubble.dart';
 import '../../services/notification_service.dart';
 import '../../widgets/post_conversation_rating_sheet.dart';
 
-bool _isAudioAsset(String path) {
-  final lower = path.toLowerCase();
-  return lower.endsWith('.mp3') || lower.endsWith('.wav') || lower.endsWith('.mpeg') || lower.endsWith('.m4a') || lower.endsWith('.aac');
-}
+bool _isAudioAsset(String path) => SoundUtils.isAudioPath(path);
 
 class _D {
   _D._();
@@ -57,6 +54,8 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
   String _myAnonymousName = 'Anonymous';
   String _partnerName = 'Anonymous';
   bool _peerIsOnline = false;
+  bool _isConnected = true;
+  bool _sessionEnded = false;
   bool _isLoading = true;
   bool _isBlocked = false;
   final List<MessageModel> _messages = [];
@@ -68,6 +67,8 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
   StreamSubscription? _newMessageSub;
   StreamSubscription? _removedMessageSub;
   StreamSubscription? _peerStatusSub;
+  StreamSubscription? _sessionSub;
+  StreamSubscription? _connectivitySub;
 
   @override
   void initState() {
@@ -77,13 +78,54 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
     _messagesRef = _fbDb.ref('Sessions').child(widget.sessionId).child('messages');
     _sessionRef = _fbDb.ref('Sessions').child(widget.sessionId);
     NotificationService.activeChatSessionId = widget.sessionId;
+    _startConnectivityMonitor();
     _initChat();
+  }
+
+  void _startConnectivityMonitor() {
+    _connectivitySub?.cancel();
+    _connectivitySub = _fbDb.ref('.info/connected').onValue.listen((event) {
+      final connected = event.snapshot.value == true;
+      final wasConnected = _isConnected;
+      if (mounted) {
+        setState(() => _isConnected = connected);
+      } else {
+        _isConnected = connected;
+      }
+      if (connected && !wasConnected) {
+        _fetchSessionDetails();
+      }
+    }, onError: (_) {});
   }
 
   Future<void> _initChat() async {
     await _fetchSessionDetails();
+    _listenToSessionUpdates();
     await _loadInitialMessages();
     if (mounted) setState(() => _isLoading = false);
+  }
+
+  void _listenToSessionUpdates() {
+    _sessionSub?.cancel();
+    _sessionSub = _sessionRef.onValue.listen((event) {
+      if (!mounted) return;
+      if (!event.snapshot.exists || event.snapshot.value == null) {
+        setState(() => _sessionEnded = true);
+        return;
+      }
+      try {
+        final session = SessionModel.fromJson(
+          Map<dynamic, dynamic>.from(event.snapshot.value as Map),
+        );
+        setState(() {
+          _sessionEnded = !session.isActive;
+          if (_myUserId != null) {
+            _peerUserId ??= session.getPeerId(_myUserId!);
+            _partnerName = session.getPeerName(_myUserId!) ?? _partnerName;
+          }
+        });
+      } catch (_) {}
+    }, onError: (_) {});
   }
 
   Future<void> _fetchSessionDetails() async {
@@ -320,12 +362,7 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
 
     // 3. Fallback for file:// URIs
     if (bytes == null && content.uri.startsWith('file://')) {
-      try {
-        final file = File(Uri.parse(content.uri).toFilePath());
-        if (await file.exists()) {
-          bytes = await file.readAsBytes();
-        }
-      } catch (_) {}
+      bytes = await readLocalFileBytes(content.uri);
     }
 
     if (bytes != null && bytes.isNotEmpty) {
@@ -445,6 +482,8 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
   void dispose() {
     LogsService().stopTracking('dating_chat');
     NotificationService.activeChatSessionId = null;
+    _connectivitySub?.cancel();
+    _sessionSub?.cancel();
     _newMessageSub?.cancel();
     _removedMessageSub?.cancel();
     _peerStatusSub?.cancel();
@@ -460,6 +499,42 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            if (!_isConnected)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                color: Colors.amber,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.wifi_off_rounded, size: 14, color: Colors.black),
+                    const SizedBox(width: 6),
+                    Text(
+                      'CONNECTION LOST · RECONNECTING...',
+                      style: NB.mono(
+                        size: 10,
+                        color: Colors.black,
+                        weight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else if (_sessionEnded)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                color: NB.surfaceHigh,
+                child: Text(
+                  'THIS SESSION HAS ENDED',
+                  textAlign: TextAlign.center,
+                  style: NB.mono(
+                    size: 10,
+                    color: NB.textSecondary,
+                    weight: FontWeight.w700,
+                  ),
+                ),
+              ),
             _buildHeader(),
             if (_isBlocked)
               Container(
@@ -538,7 +613,8 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
   }
 
   Widget _buildHeader() {
-    final initial = _partnerName.isNotEmpty ? _partnerName[0].toUpperCase() : 'A';
+    final cleanPartner = _partnerName.trim().replaceFirst(RegExp(r'^@+'), '');
+    final initial = cleanPartner.isNotEmpty ? cleanPartner[0].toUpperCase() : 'A';
     return Column(
       children: [
         Padding(

@@ -105,9 +105,16 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
                         child: Icon(Icons.arrow_back_rounded, size: 20, color: NB.textPrimary),
                       ),
                     ),
-                  const SizedBox(width: 14),
-                  Text('atrium verification', style: NB.display(size: 20, color: NB.textPrimary)),
-                  const Spacer(),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'atrium verification',
+                      style: NB.display(size: 20, color: NB.textPrimary),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
                   const NBTiltPill(
                     label: 'ATRIUM ONLY',
                     bg: NB.acidLime,

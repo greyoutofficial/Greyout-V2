@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../models/user_model.dart';
+import 'notification_service.dart';
 
 /// Mirrors: Firebase Auth logic from LoginFragment, SignupFragment, SplashActivity
 class AuthService {
@@ -56,27 +57,70 @@ class AuthService {
       googleProvider.addScope('profile');
       userCredential = await _authInstance.signInWithPopup(googleProvider);
     } else {
-      // Clear any prior cached session to ensure the Google account selector always appears
       try {
-        await _googleSignInInstance.signOut();
-      } catch (_) {}
+        // Clear any prior cached session to ensure the Google account selector always appears
+        try {
+          await _googleSignInInstance.signOut();
+        } catch (_) {}
 
-      final GoogleSignInAccount? googleUser = await _googleSignInInstance.signIn();
-      if (googleUser == null) {
-        return null; // User cancelled
+        final GoogleSignInAccount? googleUser = await _googleSignInInstance.signIn();
+        if (googleUser == null) {
+          return null; // User cancelled
+        }
+
+        final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
+        final OAuthCredential credential = GoogleAuthProvider.credential(
+          accessToken: googleAuth.accessToken,
+          idToken: googleAuth.idToken,
+        );
+
+        userCredential = await _authInstance.signInWithCredential(credential);
+      } catch (e) {
+        final errStr = e.toString();
+        // If native GoogleSignIn fails due to missing SHA-1 / OAuth client (ApiException: 10 / 12500 / DEVELOPER_ERROR),
+        // seamlessly fall back to Firebase Auth's web-based OAuth provider flow (does not require SHA-1).
+        if (errStr.contains('ApiException: 10') ||
+            errStr.contains('12500') ||
+            errStr.contains('DEVELOPER_ERROR') ||
+            errStr.contains('sign_in_failed')) {
+          final googleProvider = GoogleAuthProvider();
+          googleProvider.addScope('email');
+          googleProvider.addScope('profile');
+          try {
+            userCredential = await _authInstance.signInWithProvider(googleProvider);
+          } on FirebaseAuthException catch (authErr) {
+            if (authErr.code == 'web-context-canceled' ||
+                authErr.code == 'canceled') {
+              return null; // User cancelled
+            }
+            rethrow;
+          }
+        } else {
+          rethrow;
+        }
       }
-
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-      final OAuthCredential credential = GoogleAuthProvider.credential(
-        accessToken: googleAuth.accessToken,
-        idToken: googleAuth.idToken,
-      );
-
-      userCredential = await _authInstance.signInWithCredential(credential);
     }
 
     final user = userCredential.user;
     if (user != null) {
+      // Block users deleted by an administrator and unregister their orphaned Auth account
+      final deletedSnap =
+          await _dbInstance.ref('DeletedUsers').child(user.uid).get();
+      if (deletedSnap.exists && deletedSnap.value != null) {
+        try {
+          await user.delete();
+        } catch (_) {}
+        try {
+          await _googleSignInInstance.signOut();
+        } catch (_) {}
+        await _authInstance.signOut();
+        throw FirebaseAuthException(
+          code: 'user-deleted',
+          message:
+              'This account was deleted by an administrator. Your email has been unregistered.',
+        );
+      }
+
       // Check if user already exists in RTDB to preserve existing data
       final userSnapshot = await _dbInstance.ref('Users').child(user.uid).get();
       if (!userSnapshot.exists || userSnapshot.value == null) {
@@ -114,12 +158,14 @@ class AuthService {
           'createdAt': ServerValue.timestamp,
           'updatedAt': ServerValue.timestamp,
         });
+        await NotificationService().syncFcmToken();
       } else {
         // Existing user: ensure email verification flag and timestamp without overwriting any data
         await _dbInstance.ref('Users').child(user.uid).update({
           'isEmailVerified': true,
           'updatedAt': ServerValue.timestamp,
         });
+        await NotificationService().syncFcmToken();
       }
     }
 
@@ -128,10 +174,32 @@ class AuthService {
 
   /// Sign in with email & password
   Future<UserCredential> signIn(String email, String password) async {
-    return await _authInstance.signInWithEmailAndPassword(
+    final credential = await _authInstance.signInWithEmailAndPassword(
       email: email,
       password: password,
     );
+    final user = credential.user;
+    if (user != null) {
+      final deletedSnap =
+          await _dbInstance.ref('DeletedUsers').child(user.uid).get();
+      final userSnap = await _dbInstance.ref('Users').child(user.uid).get();
+      if ((deletedSnap.exists && deletedSnap.value != null) ||
+          !userSnap.exists ||
+          userSnap.value == null) {
+        // Account was deleted from Admin Panel: purge orphaned Firebase Auth record so email unregisters
+        try {
+          await user.delete();
+        } catch (_) {}
+        await _authInstance.signOut();
+        throw FirebaseAuthException(
+          code: 'user-deleted',
+          message:
+              'This account was deleted by an administrator. Your email is now unregistered.',
+        );
+      }
+      await NotificationService().syncFcmToken();
+    }
+    return credential;
   }
 
   /// Sign up â€” creates Firebase Auth user + initial record in Users node
@@ -141,10 +209,56 @@ class AuthService {
     required String password,
     String collegeName = '',
   }) async {
-    final credential = await _authInstance.createUserWithEmailAndPassword(
-      email: email,
-      password: password,
-    );
+    UserCredential credential;
+    try {
+      credential = await _authInstance.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } on FirebaseAuthException catch (e) {
+      if (e.code != 'email-already-in-use') rethrow;
+
+      // Check if this email belongs to an orphaned Auth user deleted in the Admin Panel.
+      try {
+        final existingCred = await _authInstance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        final existingUser = existingCred.user;
+        if (existingUser != null) {
+          final userSnap =
+              await _dbInstance.ref('Users').child(existingUser.uid).get();
+          if (!userSnap.exists || userSnap.value == null) {
+            // Orphaned Auth user from Admin deletion -> unregister old Auth & recreate cleanly
+            await _dbInstance
+                .ref('DeletedUsers')
+                .child(existingUser.uid)
+                .remove()
+                .catchError((_) {});
+            await existingUser.delete();
+            credential = await _authInstance.createUserWithEmailAndPassword(
+              email: email,
+              password: password,
+            );
+          } else {
+            await _authInstance.signOut();
+            rethrow;
+          }
+        } else {
+          rethrow;
+        }
+      } on FirebaseAuthException catch (loginErr) {
+        if (loginErr.code == 'wrong-password' ||
+            loginErr.code == 'invalid-credential') {
+          throw FirebaseAuthException(
+            code: 'email-already-in-use',
+            message:
+                'This email is registered in Auth. If deleted by admin, enter your previous password or reset it to unregister.',
+          );
+        }
+        rethrow;
+      }
+    }
     final uid = credential.user!.uid;
 
     // Create initial record directly in Users node (unified approach)
@@ -181,6 +295,7 @@ class AuthService {
       'createdAt': ServerValue.timestamp,
       'updatedAt': ServerValue.timestamp,
     });
+    await NotificationService().syncFcmToken();
     return uid;
   }
 

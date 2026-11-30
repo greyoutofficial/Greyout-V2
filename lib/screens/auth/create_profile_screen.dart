@@ -30,6 +30,14 @@ class _CreateProfileScreenState extends State<CreateProfileScreen>
   String? _selectedGender;
   int? _selectedAge;
 
+  static const List<String> _lgbtqGenders = [
+    'Lesbian',
+    'Gay',
+    'Bisexual',
+    'Transgender',
+    'Queer',
+  ];
+
   final List<int> _ageList = List.generate(63, (i) => i + 18); // 18 to 80
 
   final List<String> _allInterests = [
@@ -130,6 +138,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen>
     }
     if (_selectedGender == null) {
       _showSnackBar('Please choose your gender', isError: true);
+      return;
+    }
+    if (_selectedGender == 'LGBTQ++') {
+      _showSnackBar('Please select Lesbian, Gay, Bisexual, Transgender, or Queer', isError: true);
       return;
     }
     if (_selectedAge == null) {
@@ -508,39 +520,217 @@ class _CreateProfileScreenState extends State<CreateProfileScreen>
     );
   }
 
+  bool get _isLgbtqSelected =>
+      _selectedGender != null &&
+      !const ['Male', 'Female', 'NA'].contains(_selectedGender);
+
+  Future<void> _openLgbtqGenderPicker() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.48,
+          minChildSize: 0.35,
+          maxChildSize: 0.65,
+          builder: (_, scrollCtrl) {
+            return Container(
+              decoration: BoxDecoration(
+                color: NB.bg,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                border: Border.all(color: NB.borderBlack, width: 2.5),
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 44,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: NB.textHint,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 14, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'SELECT LGBTQ++ IDENTITY',
+                            style: NB.heading(size: 16, color: NB.textPrimary),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: Icon(Icons.close_rounded, color: NB.textPrimary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.separated(
+                      controller: scrollCtrl,
+                      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                      itemCount: _lgbtqGenders.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (_, idx) {
+                        final item = _lgbtqGenders[idx];
+                        final isSelected = _selectedGender == item;
+                        return NBPressable(
+                          onTap: () => Navigator.pop(ctx, item),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                            decoration: BoxDecoration(
+                              color: isSelected ? NB.acidLime : NB.surfaceContainer,
+                              borderRadius: NB.radiusSm,
+                              border: Border.all(
+                                color: NB.borderBlack,
+                                width: isSelected ? 2.5 : 1.5,
+                              ),
+                              boxShadow: isSelected ? NB.shadowSm : null,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    item,
+                                    style: NB.mono(
+                                      size: 13,
+                                      color: isSelected ? NB.deepBlack : NB.textPrimary,
+                                      weight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                if (isSelected)
+                                  const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: NB.deepBlack,
+                                    size: 18,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (picked != null && mounted) {
+      setState(() => _selectedGender = picked);
+    }
+  }
+
   Widget _buildGenderRow() {
     final genders = ['Male', 'Female', 'LGBTQ++', 'NA'];
-    return Row(
-      children: genders.map((g) {
-        final isSel = _selectedGender == g;
-        return Expanded(
-          child: NBPressable(
-            onTap: () => setState(() => _selectedGender = g),
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 4),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              decoration: BoxDecoration(
-                color: isSel ? NB.acidLime : NB.surfaceContainer,
-                borderRadius: NB.radiusSm,
-                border: Border.all(
-                  color: NB.borderBlack,
-                  width: isSel ? 2.5 : 1.5,
+    final isLgbtqActive = _isLgbtqSelected;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: genders.map((g) {
+            final isSel = g == 'LGBTQ++' ? isLgbtqActive : _selectedGender == g;
+            return Expanded(
+              child: NBPressable(
+                onTap: () {
+                  if (g == 'LGBTQ++') {
+                    if (!isLgbtqActive) {
+                      setState(() => _selectedGender = 'LGBTQ++');
+                    }
+                    _openLgbtqGenderPicker();
+                  } else {
+                    setState(() => _selectedGender = g);
+                  }
+                },
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: isSel ? NB.acidLime : NB.surfaceContainer,
+                    borderRadius: NB.radiusSm,
+                    border: Border.all(
+                      color: NB.borderBlack,
+                      width: isSel ? 2.5 : 1.5,
+                    ),
+                    boxShadow: isSel ? NB.shadowSm : null,
+                  ),
+                  alignment: Alignment.center,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          g,
+                          style: NB.mono(
+                            size: 11.5,
+                            color: isSel ? NB.deepBlack : NB.textPrimary,
+                            weight: FontWeight.w700,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (g == 'LGBTQ++') ...[
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.arrow_drop_down_rounded,
+                          size: 16,
+                          color: isSel ? NB.deepBlack : NB.acidLime,
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-                boxShadow: isSel ? NB.shadowSm : null,
               ),
-              alignment: Alignment.center,
-              child: Text(
-                g,
-                style: NB.mono(
-                  size: 11.5,
-                  color: isSel ? NB.deepBlack : NB.textPrimary,
-                  weight: FontWeight.w700,
-                ),
+            );
+          }).toList(),
+        ),
+        if (isLgbtqActive) ...[
+          const SizedBox(height: 10),
+          NBPressable(
+            onTap: _openLgbtqGenderPicker,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              decoration: BoxDecoration(
+                color: NB.surfaceContainer,
+                borderRadius: NB.radiusSm,
+                border: Border.all(color: NB.borderBlack, width: 2),
+                boxShadow: NB.shadowSm,
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.transgender_rounded, color: NB.acidLime, size: 18),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _selectedGender == 'LGBTQ++'
+                          ? 'Tap to select specific gender identity'
+                          : _selectedGender!,
+                      style: NB.mono(
+                        size: 13,
+                        color: _selectedGender == 'LGBTQ++'
+                            ? NB.textSecondary
+                            : NB.textPrimary,
+                        weight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const Icon(Icons.arrow_drop_down, color: NB.acidLime),
+                ],
               ),
             ),
           ),
-        );
-      }).toList(),
+        ],
+      ],
     );
   }
 

@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
+import 'services/guest_helper.dart';
 import 'screens/main_shell.dart';
 import 'screens/auth/splash_screen.dart';
 import 'screens/auth/auth_screen.dart';
@@ -40,9 +43,64 @@ import 'screens/profile/privacy_screen.dart' as profile_privacy;
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _shellNavigatorKey = GlobalKey<NavigatorState>();
 
+/// Notifies GoRouter whenever Firebase Auth state changes.
+class _AuthRefreshNotifier extends ChangeNotifier {
+  StreamSubscription<User?>? _sub;
+  _AuthRefreshNotifier() {
+    try {
+      _sub = FirebaseAuth.instance.authStateChanges().listen((_) => notifyListeners());
+    } catch (_) {}
+  }
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+}
+
+final _authRefreshNotifier = _AuthRefreshNotifier();
+
+const _guestAllowedPaths = <String>{
+  '/',
+  '/vent',
+  '/about',
+  '/rank-map',
+  '/settings-privacy',
+};
+
+bool _isGuestAllowedPath(String location) {
+  if (_guestAllowedPaths.contains(location)) return true;
+  if (location.startsWith('/post/')) return true;
+  if (location.startsWith('/public-profile/')) return true;
+  return false;
+}
+
 final GoRouter appRouter = GoRouter(
   navigatorKey: _rootNavigatorKey,
   initialLocation: '/splash',
+  refreshListenable: _authRefreshNotifier,
+  redirect: (context, state) async {
+    final loc = state.matchedLocation;
+    if (loc == '/splash' || loc.startsWith('/auth')) {
+      return null;
+    }
+
+    User? user;
+    try {
+      user = FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null; // Allow widget tests without Firebase initialized
+    }
+
+    if (user != null) return null;
+
+    final isGuest = await GuestHelper.isGuest();
+    if (isGuest && _isGuestAllowedPath(loc)) {
+      return null;
+    }
+
+    return '/auth';
+  },
   routes: [
     // ─── Splash ──────────────────────────────────────────────────
     GoRoute(

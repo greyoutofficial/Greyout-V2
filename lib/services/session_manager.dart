@@ -222,20 +222,38 @@ class SessionManager {
     required String secondUserId,
     required String fragmentType,
   }) async {
-    final snapshot = await _db.ref('Sessions').get();
-    if (!snapshot.exists || snapshot.value == null) return null;
+    final merged = <String, Map<dynamic, dynamic>>{};
+    try {
+      final results = await Future.wait([
+        _db.ref('Sessions').orderByChild('sessionInitiatorId').equalTo(firstUserId).get(),
+        _db.ref('Sessions').orderByChild('receiverId').equalTo(firstUserId).get(),
+        _db.ref('Sessions').orderByChild('members/0').equalTo(firstUserId).get(),
+        _db.ref('Sessions').orderByChild('members/1').equalTo(firstUserId).get(),
+      ]);
+      for (final snap in results) {
+        if (snap.exists && snap.value != null) {
+          final map = Map<dynamic, dynamic>.from(snap.value as Map);
+          for (final entry in map.entries) {
+            if (entry.value is Map) {
+              merged[entry.key.toString()] =
+                  Map<dynamic, dynamic>.from(entry.value as Map);
+            }
+          }
+        }
+      }
+    } catch (_) {}
 
-    final sessions = Map<dynamic, dynamic>.from(snapshot.value as Map);
+    if (merged.isEmpty) return null;
+
     SessionModel? newest;
-    for (final entry in sessions.entries) {
+    for (final entry in merged.entries) {
       try {
-        final session = SessionModel.fromJson(
-          Map<dynamic, dynamic>.from(entry.value as Map),
-        );
+        final session = SessionModel.fromJson(entry.value);
         final members = session.members ?? <String>[];
-        if (session.sessionId == null ||
-            !members.contains(firstUserId) ||
-            !members.contains(secondUserId)) {
+        final hasBoth = (members.contains(firstUserId) && members.contains(secondUserId)) ||
+            ((session.sessionInitiatorId == firstUserId && session.receiverId == secondUserId) ||
+                (session.sessionInitiatorId == secondUserId && session.receiverId == firstUserId));
+        if (session.sessionId == null || !hasBoth) {
           continue;
         }
         final newestTime =
@@ -393,7 +411,6 @@ class SessionManager {
     required String requestId,
     required String fragmentType,
   }) async {
-    // Fixed: changed 'Notification' to 'Notifications'
     final notifRef = _db.ref('Notifications').child(receiverId).push();
     final notifId = notifRef.key;
 

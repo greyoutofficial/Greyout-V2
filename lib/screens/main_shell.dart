@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +8,8 @@ import 'package:firebase_database/firebase_database.dart';
 import '../services/guest_helper.dart';
 import '../services/database_service.dart';
 import '../services/presence_service.dart';
+import '../services/notification_service.dart';
+import '../services/shorebird_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/nb_design_system.dart';
 import '../widgets/neo_brutalist_leaf_icon.dart';
@@ -31,6 +34,7 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   final _presenceService = PresenceService();
   bool _isGuest = false;
+  StreamSubscription<DatabaseEvent>? _userDeletionSub;
 
   final _tabPaths = ['/', '/vent', '/heart', '/profile'];
   final _tabLabels = ['FEED', 'VENT', 'ATRIUM', 'PROFILE'];
@@ -47,17 +51,61 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _recordDailyEntry();
     _trySetupPresence();
+    NotificationService().syncFcmToken();
     _checkGuestStatus();
+    ShorebirdService().isRestartRequired.addListener(_onShorebirdRestartReady);
+  }
+
+  void _onShorebirdRestartReady() {
+    if (!mounted || !ShorebirdService().isRestartRequired.value) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text('Update downloaded! Restart app to apply latest fixes.'),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: NB.electricPurple,
+        duration: const Duration(seconds: 6),
+      ),
+    );
   }
 
   void _checkGuestStatus() {
     GuestHelper.isGuest().then((val) {
       if (mounted) setState(() => _isGuest = val);
+      if (!val) _watchAccountDeletion();
     });
+  }
+
+  void _watchAccountDeletion() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    _userDeletionSub?.cancel();
+    _userDeletionSub = FirebaseDatabase.instance
+        .ref('Users/${user.uid}')
+        .onValue
+        .listen((event) async {
+      if (!mounted) return;
+      if (!event.snapshot.exists || event.snapshot.value == null) {
+        _userDeletionSub?.cancel();
+        try {
+          await user.delete();
+        } catch (_) {}
+        await FirebaseAuth.instance.signOut();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Your account was deleted by an administrator.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        context.go('/auth');
+      }
+    }, onError: (_) {});
   }
 
   @override
   void dispose() {
+    ShorebirdService().isRestartRequired.removeListener(_onShorebirdRestartReady);
+    _userDeletionSub?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _presenceService.setInactive();
     super.dispose();
@@ -70,6 +118,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       case AppLifecycleState.resumed:
         _recordDailyEntry();
         _trySetupPresence();
+        NotificationService().syncFcmToken();
+        ShorebirdService().checkForUpdatesInBackground();
         break;
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:

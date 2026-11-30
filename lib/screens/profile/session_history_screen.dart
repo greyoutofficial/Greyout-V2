@@ -80,12 +80,34 @@ class _SessionHistoryScreenState extends State<SessionHistoryScreen> {
     final addedIds = <String>{};
 
     try {
-      final snapshot = await sessionsRef.get().timeout(const Duration(seconds: 8));
-      if (snapshot.exists && snapshot.value != null) {
-        final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
-        for (final entry in map.entries) {
+      final querySnaps = await Future.wait([
+        sessionsRef
+            .orderByChild('sessionInitiatorId')
+            .equalTo(_myUserId)
+            .get()
+            .timeout(const Duration(seconds: 8)),
+        sessionsRef
+            .orderByChild('receiverId')
+            .equalTo(_myUserId)
+            .get()
+            .timeout(const Duration(seconds: 8)),
+      ]);
+      final merged = <String, Map<dynamic, dynamic>>{};
+      for (final snapshot in querySnaps) {
+        if (snapshot.exists && snapshot.value != null) {
+          final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
+          for (final entry in map.entries) {
+            if (entry.value is Map) {
+              merged[entry.key.toString()] =
+                  Map<dynamic, dynamic>.from(entry.value as Map);
+            }
+          }
+        }
+      }
+      if (merged.isNotEmpty) {
+        for (final entry in merged.entries) {
           try {
-            final sessionData = Map<dynamic, dynamic>.from(entry.value as Map);
+            final sessionData = entry.value;
             final session = SessionModel.fromJson(sessionData);
             if (session.sessionId == null) continue;
             final isMember = (session.members != null && session.members!.contains(_myUserId)) ||

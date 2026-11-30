@@ -3,8 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app_colors.dart';
 
 class ThemeModeController extends ValueNotifier<ThemeMode> {
-  ThemeModeController._() : super(ThemeMode.dark) {
-    AppColors.updateThemeMode(ThemeMode.dark);
+  ThemeModeController._() : super(ThemeMode.system) {
+    AppColors.updateThemeMode(ThemeMode.system);
     _loadTheme();
   }
 
@@ -16,7 +16,7 @@ class ThemeModeController extends ValueNotifier<ThemeMode> {
     if (themeStr != null) {
       final mode = ThemeMode.values.firstWhere(
         (e) => e.name == themeStr,
-        orElse: () => ThemeMode.dark,
+        orElse: () => ThemeMode.system,
       );
       value = mode;
       AppColors.updateThemeMode(mode);

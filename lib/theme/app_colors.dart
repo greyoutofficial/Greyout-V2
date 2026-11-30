@@ -8,7 +8,7 @@ class AppColors {
 
   static Brightness get _platformBrightness =>
       PlatformDispatcher.instance.platformBrightness;
-  static ThemeMode _themeMode = ThemeMode.dark;
+  static ThemeMode _themeMode = ThemeMode.system;
 
   static Brightness get currentBrightness {
     if (_themeMode == ThemeMode.system) {

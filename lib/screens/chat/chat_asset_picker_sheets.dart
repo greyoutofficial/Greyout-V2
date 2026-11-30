@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../utils/sound_utils.dart';
 
 class SoundPickerSheet extends StatefulWidget {
   final List<Map<String, String>> sounds;
@@ -102,37 +103,48 @@ class _SoundPickerSheetState extends State<SoundPickerSheet> {
           ),
           const SizedBox(height: 16),
           Expanded(
-            child: ListView.builder(
-              itemCount: widget.sounds.length,
-              itemBuilder: (context, index) {
-                final soundName = widget.sounds[index]['name']!;
-                final soundPath = widget.sounds[index]['path']!;
-                final isThisPreview = _previewPath == soundPath && _isPlaying;
+            child: ValueListenableBuilder<int>(
+              valueListenable: SoundUtils.soundsVersion,
+              builder: (context, version, child) {
+                final liveSounds = SoundUtils.allSounds.isNotEmpty
+                    ? SoundUtils.allSounds
+                    : widget.sounds;
+                return ListView.builder(
+                  itemCount: liveSounds.length,
+                  itemBuilder: (context, index) {
+                    final soundName = liveSounds[index]['name']!;
+                    final soundPath = liveSounds[index]['path']!;
+                    final isThisPreview =
+                        _previewPath == soundPath && _isPlaying;
 
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: widget.rowColor,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: ListTile(
-                    leading: Icon(Icons.music_note, color: widget.iconColor),
-                    title: Text(
-                      soundName,
-                      style: GoogleFonts.dmSans(
-                        color: widget.textPrimary,
-                        fontWeight: FontWeight.w500,
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: BoxDecoration(
+                        color: widget.rowColor,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                    ),
-                    trailing: IconButton(
-                      icon: Icon(
-                        isThisPreview ? Icons.pause_circle_filled : Icons.play_circle_fill,
-                        color: widget.iconColor,
+                      child: ListTile(
+                        leading: Icon(Icons.music_note, color: widget.iconColor),
+                        title: Text(
+                          soundName,
+                          style: GoogleFonts.dmSans(
+                            color: widget.textPrimary,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        trailing: IconButton(
+                          icon: Icon(
+                            isThisPreview
+                                ? Icons.pause_circle_filled
+                                : Icons.play_circle_fill,
+                            color: widget.iconColor,
+                          ),
+                          onPressed: () => _togglePreview(soundPath),
+                        ),
+                        onTap: () => _send(soundPath),
                       ),
-                      onPressed: () => _togglePreview(soundPath),
-                    ),
-                    onTap: () => _send(soundPath),
-                  ),
+                    );
+                  },
                 );
               },
             ),
