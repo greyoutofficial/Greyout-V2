@@ -18,27 +18,24 @@ class FcmSenderService {
   /// Base URL of the notification server
   static const String _baseUrl = 'https://amygz-flutter-wh9y.onrender.com';
 
-  /// API key shared between the Flutter app and the notification server.
-  static const String _apiKey =
-      'eaf27cd91933987bae297b3275859237d3cb062237b4466026147be0227d12be';
-
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────────────────────────────────
   // PRIVATE HELPERS
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ─────────────────────────────────────────────────────────────────────────
 
-  /// Common headers for all API requests (includes Firebase ID token when signed in)
-  Future<Map<String, String>> _buildHeaders() async {
-    final headers = <String, String>{
-      'Content-Type': 'application/json',
-      'x-api-key': _apiKey,
-    };
+  /// Common headers for all API requests (authenticates via Firebase ID token)
+  Future<Map<String, String>?> _buildHeaders() async {
     try {
       final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
-      if (idToken != null && idToken.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $idToken';
+      if (idToken == null || idToken.isEmpty) {
+        return null;
       }
-    } catch (_) {}
-    return headers;
+      return <String, String>{
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $idToken',
+      };
+    } catch (_) {
+      return null;
+    }
   }
 
   /// POST to the notification server. Fails silently.
@@ -58,6 +55,7 @@ class FcmSenderService {
       final uri = Uri.parse('$_baseUrl$endpoint');
       final encodedBody = jsonEncode(body);
       final headers = await _buildHeaders();
+      if (headers == null) return;
 
       http.Response response;
       try {

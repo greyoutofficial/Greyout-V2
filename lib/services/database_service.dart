@@ -590,10 +590,29 @@ class DatabaseService {
     return null;
   }
 
-  /// Delete user account and activities
+  /// Delete user account, public profile, queue, logs, and username reservation
   Future<void> deleteUserAccount(String userId) async {
-    await _db.ref('Users').child(userId).remove();
-    await _db.ref('Activities').child(userId).remove();
+    try {
+      final nameSnap = await _db.ref('Users').child(userId).child('anonymousName').get();
+      final anonName = nameSnap.value?.toString().trim().toLowerCase();
+      if (anonName != null && anonName.isNotEmpty) {
+        final ownerSnap = await _db.ref('Usernames').child(anonName).get();
+        if (ownerSnap.value?.toString() == userId) {
+          await _db.ref('Usernames').child(anonName).remove().catchError((_) {});
+        }
+      }
+    } catch (_) {}
+
+    await Future.wait([
+      _db.ref('Users').child(userId).remove(),
+      _db.ref('PublicProfiles').child(userId).remove().catchError((_) {}),
+      _db.ref('Activities').child(userId).remove().catchError((_) {}),
+      _db.ref('Logs').child(userId).remove().catchError((_) {}),
+      _db.ref('fcm').child(userId).remove().catchError((_) {}),
+      _db.ref('AtriumQueue').child(userId).remove().catchError((_) {}),
+      _db.ref('AtriumActiveSearches').child(userId).remove().catchError((_) {}),
+    ]);
+    _userCache.invalidate(userId);
   }
 
   /// Update user field

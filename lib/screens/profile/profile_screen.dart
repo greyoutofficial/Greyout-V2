@@ -6,6 +6,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../models/user_model.dart';
 import '../../models/safety_tip_model.dart';
 import '../../models/behaviour_rating_model.dart';
+import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
@@ -522,7 +523,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               'Sign Out',
               null,
               () async {
-                await FirebaseAuth.instance.signOut();
+                await AuthService().signOut();
                 if (mounted) context.go('/auth');
               },
               isDestructive: true,

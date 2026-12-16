@@ -24,7 +24,7 @@ class AmygzApp extends StatelessWidget {
         AppColors.updateThemeMode(themeMode);
 
         return MaterialApp.router(
-          title: 'Amygz',
+          title: 'GreyOut',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           darkTheme: AppTheme.darkTheme,

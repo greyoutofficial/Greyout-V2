@@ -17,13 +17,16 @@
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="GreyOut Web App — No seniors. No juniors. No labels. Just people.">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="user_application">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="GreyOut">
+  <meta name="theme-color" content="#0F0F14">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Google Sign-In Client ID for Web -->
@@ -32,10 +35,10 @@
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>user_application</title>
+  <title>GreyOut — Web App</title>
   <link rel="manifest" href="manifest.json">
 </head>
-<body>
+<body style="background:#0F0F14; margin:0;">
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
@@ -45,5 +48,173 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <script src="flutter_bootstrap.js" async></script>
+
+  <!-- Add to Home Screen (A2HS) Neo-Brutalist Popup (iOS, Android & Desktop) -->
+  <style>
+    #greyout-a2hs-popup {
+      position: fixed;
+      left: 14px;
+      right: 14px;
+      bottom: max(16px, env(safe-area-inset-bottom));
+      max-width: 440px;
+      margin: 0 auto;
+      z-index: 999999;
+      background: #181820;
+      color: #FFFFFF;
+      border: 2.5px solid #000000;
+      border-radius: 14px;
+      box-shadow: 5px 5px 0 #7C3AED;
+      padding: 14px 16px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      display: none;
+      animation: greyoutA2hsSlideUp 0.25s ease-out;
+    }
+    @keyframes greyoutA2hsSlideUp {
+      from { transform: translateY(24px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+    #greyout-a2hs-popup .a2hs-top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    #greyout-a2hs-popup .a2hs-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      border: 2px solid #000;
+      flex-shrink: 0;
+      background: #0F0F14;
+    }
+    #greyout-a2hs-popup .a2hs-title {
+      font-weight: 800;
+      font-size: 14px;
+      letter-spacing: 0.3px;
+      color: #D3F000;
+      margin: 0 0 2px;
+    }
+    #greyout-a2hs-popup .a2hs-desc {
+      font-size: 12.5px;
+      line-height: 1.4;
+      color: #DCD5E8;
+      margin: 0;
+    }
+    #greyout-a2hs-popup .a2hs-close {
+      background: #23222C;
+      color: #FFFFFF;
+      border: 2px solid #000;
+      border-radius: 8px;
+      width: 30px;
+      height: 30px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+      align-self: flex-start;
+    }
+    #greyout-a2hs-popup .a2hs-actions {
+      margin-top: 12px;
+      display: flex;
+      gap: 8px;
+    }
+    #greyout-a2hs-popup .a2hs-btn {
+      flex: 1;
+      background: #D3F000;
+      color: #000000;
+      border: 2px solid #000000;
+      border-radius: 8px;
+      box-shadow: 3px 3px 0 #000000;
+      padding: 9px 12px;
+      font-weight: 800;
+      font-size: 12.5px;
+      cursor: pointer;
+      text-align: center;
+    }
+  </style>
+  <div id="greyout-a2hs-popup" role="dialog" aria-label="Add GreyOut to Home Screen">
+    <div class="a2hs-top">
+      <img class="a2hs-icon" src="icons/Icon-192.png" alt="GreyOut">
+      <div style="flex:1;min-width:0;">
+        <p class="a2hs-title">ADD GREYOUT TO HOME SCREEN</p>
+        <p class="a2hs-desc" id="greyout-a2hs-desc">Install GreyOut for instant full-screen access.</p>
+      </div>
+      <button type="button" class="a2hs-close" id="greyout-a2hs-close" aria-label="Dismiss">✕</button>
+    </div>
+    <div class="a2hs-actions" id="greyout-a2hs-actions">
+      <button type="button" class="a2hs-btn" id="greyout-a2hs-install">ADD TO HOME SCREEN</button>
+    </div>
+    <p class="a2hs-desc" id="greyout-a2hs-steps" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid #2A2835;"></p>
+  </div>
+  <script>
+    (function () {
+      var DISMISS_KEY = 'greyout_a2hs_dismissed_at';
+      var isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      if (isStandalone) return;
+
+      try {
+        var lastDismiss = Number(localStorage.getItem(DISMISS_KEY) || 0);
+        if (lastDismiss && Date.now() - lastDismiss < 86400000) return;
+      } catch (_) {}
+
+      var popup = document.getElementById('greyout-a2hs-popup');
+      var desc = document.getElementById('greyout-a2hs-desc');
+      var steps = document.getElementById('greyout-a2hs-steps');
+      var installBtn = document.getElementById('greyout-a2hs-install');
+      var closeBtn = document.getElementById('greyout-a2hs-close');
+      if (!popup || !desc || !installBtn) return;
+
+      var ua = navigator.userAgent || '';
+      var isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      var deferredPrompt = null;
+
+      function dismissPopup() {
+        popup.style.display = 'none';
+        try { localStorage.setItem(DISMISS_KEY, String(Date.now())); } catch (_) {}
+      }
+      closeBtn && closeBtn.addEventListener('click', dismissPopup);
+
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        deferredPrompt = e;
+        desc.textContent = 'Install GreyOut on your device for instant full-screen access.';
+        if (steps) steps.style.display = 'none';
+        popup.style.display = 'block';
+      });
+
+      installBtn.addEventListener('click', function () {
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          deferredPrompt.userChoice.then(function (choice) {
+            deferredPrompt = null;
+            if (choice && choice.outcome === 'accepted') {
+              popup.style.display = 'none';
+            }
+          }).catch(dismissPopup);
+          return;
+        }
+        if (steps) {
+          if (isIos) {
+            steps.innerHTML = '1. Tap the <strong>Share (↑)</strong> icon at the bottom/top of Safari.<br>2. Scroll down and tap <strong>Add to Home Screen</strong>.';
+          } else {
+            steps.innerHTML = 'Tap your browser menu (<strong>⋮</strong>) and choose <strong>Add to Home screen</strong> or <strong>Install app</strong> (requires HTTPS or localhost).';
+          }
+          steps.style.display = 'block';
+        }
+      });
+
+      window.addEventListener('appinstalled', function () {
+        popup.style.display = 'none';
+      });
+
+      setTimeout(function () {
+        if (popup.style.display === 'block') return;
+        // Only show fallback A2HS banner on mobile/touch devices so it never overlaps desktop UI
+        if (!isIos && !/Android|Mobi/i.test(ua)) return;
+        desc.textContent = isIos
+          ? 'Add GreyOut to your iPhone/iPad Home Screen for an app-like experience.'
+          : 'Install GreyOut for instant full-screen access from your Home Screen.';
+        popup.style.display = 'block';
+      }, 1500);
+    })();
+  </script>
 </body>
 </html>

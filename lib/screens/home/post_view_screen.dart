@@ -901,7 +901,7 @@ class _PostViewScreenState extends State<PostViewScreen> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(anonName, style: NB.heading(size: 16, color: NB.textPrimary)),
-              Text(_post!.timeOfPublish ?? '', style: NB.caption(size: 11)),
+              Text(_formatPostTime(_post!.timeOfPublish), style: NB.caption(size: 11)),
             ]),
           ),
         ]),
@@ -1181,6 +1181,20 @@ class _PostViewScreenState extends State<PostViewScreen> {
         ]),
       ),
     ]);
+  }
+
+  String _formatPostTime(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return '';
+    final trimmed = raw.trim();
+    final epoch = int.tryParse(trimmed);
+    if (epoch != null && epoch > 0) {
+      return _timeAgo(epoch);
+    }
+    final parsed = DateTime.tryParse(trimmed);
+    if (parsed != null) {
+      return _timeAgo(parsed.millisecondsSinceEpoch);
+    }
+    return trimmed;
   }
 
   String _timeAgo(int? timestamp) {

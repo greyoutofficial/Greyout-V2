@@ -70,27 +70,37 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   void _listenRequests() {
     final uid = _uid;
     if (uid == null) return;
-    _requestSub = _sessionManager.watchIncomingRequests(uid).listen((reqs) {
-      if (mounted) {
-        setState(() {
-          _requests = reqs;
-          _loadingRequests = false;
-        });
-      }
-    });
+    _requestSub = _sessionManager.watchIncomingRequests(uid).listen(
+      (reqs) {
+        if (mounted) {
+          setState(() {
+            _requests = reqs;
+            _loadingRequests = false;
+          });
+        }
+      },
+      onError: (_) {
+        if (mounted) setState(() => _loadingRequests = false);
+      },
+    );
   }
 
   void _listenSentRequests() {
     final uid = _uid;
     if (uid == null) return;
-    _sentRequestSub = _sessionManager.watchSentRequests(uid).listen((reqs) {
-      if (mounted) {
-        setState(() {
-          _sentRequests = reqs;
-          _loadingSentRequests = false;
-        });
-      }
-    });
+    _sentRequestSub = _sessionManager.watchSentRequests(uid).listen(
+      (reqs) {
+        if (mounted) {
+          setState(() {
+            _sentRequests = reqs;
+            _loadingSentRequests = false;
+          });
+        }
+      },
+      onError: (_) {
+        if (mounted) setState(() => _loadingSentRequests = false);
+      },
+    );
   }
 
   @override

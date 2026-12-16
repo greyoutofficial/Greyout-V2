@@ -439,8 +439,7 @@ class _AudioBubbleState extends State<_AudioBubble> {
   @override
   void initState() {
     super.initState();
-    if (widget.assetPath.startsWith('http://') ||
-        widget.assetPath.startsWith('https://') ||
+    if (widget.assetPath.startsWith('https://') ||
         widget.assetPath.startsWith('data:')) {
       _player.setSource(UrlSource(widget.assetPath));
     } else {

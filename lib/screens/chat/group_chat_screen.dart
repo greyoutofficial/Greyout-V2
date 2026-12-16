@@ -217,8 +217,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   /// Handles rich content inserted via soft keyboards (e.g., Gboard GIFs & stickers)
   Future<void> _handleKeyboardContentInserted(KeyboardInsertedContent content) async {
-    // 1. Direct Web URLs (e.g., Tenor / Giphy web links passed by IME)
-    if (content.uri.startsWith('http://') || content.uri.startsWith('https://')) {
+    // 1. Direct HTTPS Web URLs (e.g., Tenor / Giphy web links passed by IME)
+    if (content.uri.startsWith('https://')) {
       _sendMessage(explicitContent: content.uri);
       return;
     }

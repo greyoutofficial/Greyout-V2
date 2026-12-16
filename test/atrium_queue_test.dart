@@ -52,11 +52,15 @@ void main() {
       expect(isAtriumGenderCompatible('Female', 'Female'), isFalse);
     });
 
-    test('LGBTQ++ paired with LGBTQ++', () {
-      expect(isAtriumGenderCompatible('LGBTQ++', 'LGBTQ++'), isTrue);
-      expect(isAtriumGenderCompatible('LGBTQ++', 'Other'), isTrue);
-      expect(isAtriumGenderCompatible('Male', 'LGBTQ++'), isFalse);
-      expect(isAtriumGenderCompatible('Female', 'LGBTQ++'), isFalse);
+    test('LGBTQ+ specifications pair within the same identity', () {
+      for (final g in ['Lesbian', 'Gay', 'Bisexual', 'Transgender', 'Queer']) {
+        expect(isAtriumGenderCompatible(g, g), isTrue);
+        expect(isAtriumGenderCompatible('Male', g), isFalse);
+        expect(isAtriumGenderCompatible('Female', g), isFalse);
+      }
+      expect(isAtriumGenderCompatible('Gay', 'Lesbian'), isFalse);
+      expect(isAtriumGenderCompatible('Bisexual', 'Queer'), isFalse);
+      expect(isAtriumGenderCompatible('Transgender', 'Queer'), isFalse);
     });
     test('30-second countdown and queue state transition simulation', () {
       int searchSecondsRemaining = 30;

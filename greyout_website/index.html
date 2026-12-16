@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="GreyOut" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="msapplication-TileColor" content="#7C3AED" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <!-- Primary SEO -->
+  <title>GreyOut — Be Real, Be Yourself | Anonymous Feed, Vent Out &amp; Atrium</title>
+  <meta name="title" content="GreyOut — Be Real, Be Yourself | Anonymous Feed, Vent Out &amp; Atrium" />
+  <meta name="description" content="GreyOut is a verified, zero-log anonymous social app for everyone. No labels. No filters. Just people. Post raw thoughts, match 1-on-1 in Vent Out, customize your alias, and try Atrium blind dating with verified users." />
+  <meta name="keywords" content="GreyOut, anonymous social app, confession app, Vent Out, Atrium blind dating, mental wellness community, anonymous chat, verified anonymous community" />
+  <meta name="author" content="GreyOut Team" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <meta name="theme-color" content="#7C3AED" />
+  <link rel="canonical" href="https://greyout.app/" />
+
+  <!-- Icons -->
+  <link rel="icon" type="image/png" href="./assets/app_logo.png" />
+  <link rel="apple-touch-icon" href="./assets/app_logo.png" />
+
+  <!-- Open Graph / Facebook / WhatsApp -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://greyout.app/" />
+  <meta property="og:site_name" content="GreyOut" />
+  <meta property="og:title" content="GreyOut — No Labels. No Judgment. Just People." />
+  <meta property="og:description" content="Verified anonymous social community for everyone. Share raw thoughts on the Feed, talk 1-on-1 in Vent Out, and go on blind dates with verified users in Atrium." />
+  <meta property="og:image" content="./assets/vent_out_banner.png" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:url" content="https://greyout.app/" />
+  <meta name="twitter:title" content="GreyOut — Be Real, Be Yourself" />
+  <meta name="twitter:description" content="Verified anonymous community for everyone with Home Feed, 1-on-1 Vent Out, custom identity aliases, and Atrium vibe matching." />
+  <meta name="twitter:image" content="./assets/vent_out_banner.png" />
+
+  <!-- Structured Data (JSON-LD) for Search Engine Rich Snippets -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "name": "GreyOut",
+          "url": "https://greyout.app/",
+          "logo": "https://greyout.app/assets/app_logo.png",
+          "email": "support@greyout.app",
+          "slogan": "No labels. No judgment. Just people."
+        },
+        {
+          "@type": "SoftwareApplication",
+          "name": "GreyOut",
+          "operatingSystem": "Android, iOS, Web",
+          "applicationCategory": "SocialNetworkingApplication",
+          "description": "A document-verified anonymous social network for everyone featuring Feed confessions, 1-on-1 Vent Out peer support, custom anonymous identities, and Atrium 7-question vibe matching.",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          }
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "How does GreyOut keep my identity anonymous?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Verification only confirms you are a real verified person and keeps bots out. Inside the app you customize your own anonymous name, gender identity, interests, and avatar, with zero real-name exposure across Feed, Vent Out, and Atrium."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What is Vent Out on GreyOut?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Vent Out connects you 1-on-1 with a supportive listener whenever life, work, or stress feel heavy. Chats are confidential and leave no public trace."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "How does Atrium blind matching work?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Atrium uses a 7-question vibe compatibility survey for blind dating with verified users, calculating compatibility scores and opening a direct anonymous chat link."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  </script>
+
+  <!-- Fonts: App Typography + Retro Arcade Pixel Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&family=Press+Start+2P&family=Space+Grotesk:wght@600;700;800&family=Space+Mono:wght@400;700&family=VT323&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Retro CRT Scanline Overlay -->
+  <div id="crt-overlay" class="crt-overlay active" aria-hidden="true"></div>
+
+  <!-- Live Interactive Retro Canvas Background -->
+  <canvas id="retro-canvas" aria-hidden="true"></canvas>
+
+  <!-- Floating Pixel Toast Feedback -->
+  <div id="pixel-toast" class="pixel-toast" role="status" aria-live="polite"></div>
+
+  <!-- ═══ RETRO BOOT / APP SPLASH INTRO OVERLAY ═══ -->
+  <div id="boot-screen" class="boot-screen" role="dialog" aria-label="GreyOut Startup Sequence">
+    <div class="boot-inner">
+      <div class="boot-top-meta">
+        <span>ROM: GREYOUT_V1.0.0</span>
+        <span class="blink-fast">● CARTRIDGE READY</span>
+      </div>
+
+      <div class="splash-card-wrap">
+        <div class="tilt-pill tilt-lime">⚡ 100% RAW // ANON</div>
+        <div class="splash-card">
+          <div class="splash-wordmark">
+            <span class="word-grey">grey</span>
+            <span class="word-out">out</span>
+          </div>
+          <div class="splash-divider"></div>
+          <p class="splash-protocol">ZERO-LOG ANONYMOUS PROTOCOL</p>
+        </div>
+      </div>
+
+      <div class="boot-loader-block">
+        <p id="boot-status-text" class="boot-status">INITIALIZING ENCRYPTED NODE...</p>
+        <div class="pixel-progress-track" aria-hidden="true">
+          <div id="boot-progress-fill" class="pixel-progress-fill"></div>
+        </div>
+        <div class="boot-actions">
+          <button id="btn-enter-site" class="nb-btn nb-btn-lime" type="button">
+            INSERT COIN &amp; ENTER →
+          </button>
+          <button id="btn-skip-intro" class="nb-btn nb-btn-ghost" type="button">
+            SKIP [ESC]
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ STICKY NAVIGATION BAR ═══ -->
+  <header class="site-header">
+    <div class="nav-shell">
+      <a href="#top" class="brand-lockup" aria-label="GreyOut Home">
+        <div class="brand-icon-box">
+          <img src="./assets/app_logo.png" alt="GreyOut App Logo" width="36" height="36" />
+        </div>
+        <div class="brand-text">
+          <span class="brand-title"><span class="text-purple">grey</span><span class="text-lime-ink">out</span></span>
+          <span class="brand-sub">NODE // LIVE</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#features" class="nav-link">REALMS</a>
+        <a href="#vent-showcase" class="nav-link">VENT OUT</a>
+        <a href="#arcade" class="nav-link">PATIENCE</a>
+        <a href="#faq" class="nav-link">FAQ</a>
+        <a href="./auth.html" class="nav-link text-lime-ink">SIGN IN</a>
+      </nav>
+
+      <div class="nav-controls">
+        <button id="btn-sfx-toggle" class="ctrl-chip" type="button" title="Toggle 8-Bit Retro SFX">
+          <span id="sfx-icon">🔇</span><span class="chip-label"> SFX</span>
+        </button>
+        <button id="btn-crt-toggle" class="ctrl-chip is-on" type="button" title="Toggle Retro CRT Scanlines">
+          📺<span class="chip-label"> CRT</span>
+        </button>
+        <button id="btn-theme-toggle" class="ctrl-chip" type="button" title="Toggle Dark / Light Theme">
+          🌗<span class="chip-label"> THEME</span>
+        </button>
+        <a href="./auth.html" class="nb-btn nb-btn-lime nav-cta">OPEN WEBAPP →</a>
+        <button id="btn-mobile-menu" class="ctrl-chip mobile-menu-btn" type="button" aria-label="Toggle Menu" aria-expanded="false">
+          ☰
+        </button>
+      </div>
+    </div>
+    <nav id="mobile-drawer" class="mobile-drawer" aria-label="Mobile Navigation">
+      <a href="#features" class="mobile-nav-link">01 // REALMS</a>
+      <a href="#vent-showcase" class="mobile-nav-link">02 // VENT OUT</a>
+      <a href="#arcade" class="mobile-nav-link">03 // TEST YOUR PATIENCE</a>
+      <a href="#faq" class="mobile-nav-link">04 // FAQ</a>
+      <a href="./auth.html" class="nb-btn nb-btn-lime" style="width:100%;">SIGN IN / SIGN UP →</a>
+      <a href="./auth.html?mode=signup" class="nb-btn nb-btn-pink" style="width:100%;">CREATE ACCOUNT →</a>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- ═══ HERO SECTION ═══ -->
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy reveal">
+          <div class="hero-badges">
+            <span class="tilt-pill tilt-purple">CULTURE UNDERGROUND</span>
+            <span class="pixel-badge pixel-badge-mint">
+              <span class="pulse-dot"></span> <span id="live-nodes-count">418</span> USERS ONLINE
+            </span>
+          </div>
+
+          <h1 class="hero-h1">
+            BE REAL,<br />
+            BE <span class="glitch-word" data-text="YOURSELF">YOURSELF</span>
+          </h1>
+
+          <p class="hero-lead">
+            No labels. No judgment. Just real people and raw authentic vibes.
+            A verified, zero-log anonymous social space for everyone combining <strong>Feed</strong>,
+            <strong>Vent Out</strong>, and <strong>Atrium</strong>.
+          </p>
+
+          <div class="hero-cta-row">
+            <a href="./auth.html" class="nb-btn nb-btn-lime nb-btn-lg" data-sfx="powerup">
+              SIGN IN / SIGN UP →
+            </a>
+            <a href="#download" class="nb-btn nb-btn-pink nb-btn-lg" data-sfx="coin">
+              ⬇ DOWNLOAD NOW
+            </a>
+            <button id="btn-replay-intro" class="nb-btn nb-btn-dark nb-btn-lg" type="button">
+              ↻ BOOT INTRO
+            </button>
+          </div>
+
+          <!-- Retro HUD Stats Bar -->
+          <div class="arcade-hud-strip">
+            <div class="hud-stat">
+              <span class="hud-label">PROTOCOL</span>
+              <span class="hud-val text-lime-ink">ZERO-LOG</span>
+            </div>
+            <div class="hud-stat">
+              <span class="hud-label">REALMS</span>
+              <span class="hud-val text-pink-ink">04 MODES</span>
+            </div>
+            <div class="hud-stat">
+              <span class="hud-label">ACCESS</span>
+              <span class="hud-val text-purple-ink">ID VERIFIED</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive Cartridge / Phone Stage -->
+        <div class="hero-stage reveal">
+          <div class="console-frame">
+            <div class="console-bezel-top">
+              <div class="led-group">
+                <span class="led led-red"></span>
+                <span class="led-text">POWER</span>
+              </div>
+              <span class="console-title">GREYOUT BOY // COLOR EDITION</span>
+              <span class="console-battery">LVL 99</span>
+            </div>
+
+            <!-- Interactive Screen Mode Tabs -->
+            <div class="sim-tabs" role="tablist" aria-label="App Realm Preview">
+              <button class="sim-tab active" data-sim="feed" role="tab" aria-selected="true">🔥 FEED</button>
+              <button class="sim-tab" data-sim="vent" role="tab" aria-selected="false">🌿 VENT</button>
+              <button class="sim-tab" data-sim="atrium" role="tab" aria-selected="false">💖 ATRIUM</button>
+            </div>
+
+            <div class="console-screen">
+              <!-- Panel 1: Live Interactive Feed -->
+              <div id="sim-feed" class="sim-panel active">
+                <div class="sim-post-card">
+                  <div class="sim-post-meta">
+                    <span class="sim-avatar bg-purple">G</span>
+                    <span class="sim-handle">@neon_ghost</span>
+                    <span class="sim-tag tag-lime">CONFESSION</span>
+                    <span class="sim-time">2m</span>
+                  </div>
+                  <p class="sim-post-text" id="sim-feed-text">
+                    2 AM thoughts hit different when nobody knows your real name. Whoever brings good energy to the feed is a legend.
+                  </p>
+                  <div class="sim-post-actions">
+                    <button id="btn-sim-like" class="sim-action-pill" type="button">🔥 <span id="sim-like-count">42</span></button>
+                    <span class="sim-action-pill">💬 11</span>
+                    <span class="sim-action-pill">🎭 ANON</span>
+                  </div>
+                </div>
+
+                <div class="sim-quick-composer">
+                  <input id="sim-confession-input" type="text" maxlength="110" placeholder="Drop a quick anon vibe..." aria-label="Try posting an anonymous vibe" />
+                  <button id="btn-sim-post" class="nb-btn nb-btn-lime btn-xs" type="button">POST →</button>
+                </div>
+              </div>
+
+              <!-- Panel 2: Vent Out Live Preview -->
+              <div id="sim-vent" class="sim-panel">
+                <img src="./assets/vent_out_banner.png" alt="Need to Vent Out illustration" class="sim-vent-img" />
+                <div class="sim-torn-note">
+                  “it's okay to not be okay, and it's more than okay to talk about it.”
+                </div>
+                <div class="sim-mood-row">
+                  <span class="mini-tile bg-yellow">Share Freely</span>
+                  <span class="mini-tile bg-lilac">Talk to Someone</span>
+                  <span class="mini-tile bg-mint">Feel Lighter</span>
+                </div>
+              </div>
+
+              <!-- Panel 3: Atrium Match Preview -->
+              <div id="sim-atrium" class="sim-panel">
+                <div class="atrium-badge-tilt">⚡ IT'S A VIBE MATCH!</div>
+                <h3 class="atrium-title">DIRECT LINK ESTABLISHED</h3>
+                <div class="atrium-match-box">
+                  <div class="sim-avatar-lg bg-pink">S</div>
+                  <div>
+                    <div class="atrium-name">@STARLIGHT_77</div>
+                    <div class="atrium-compat">✨ <span id="sim-compat-pct">99</span>% COMPATIBILITY</div>
+                  </div>
+                </div>
+                <button id="btn-reroll-match" class="nb-btn nb-btn-pink btn-xs" type="button" style="width:100%; margin-top:10px;">
+                  🎲 ROLL VIBE COMPATIBILITY
+                </button>
+              </div>
+            </div>
+
+            <div class="console-controls-footer">
+              <div class="dpad-deco" aria-hidden="true">✚</div>
+              <div class="speaker-vents" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="ab-buttons" aria-hidden="true">
+                <span class="btn-circle">B</span>
+                <span class="btn-circle">A</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ RETRO MARQUEE BAR ═══ -->
+    <div class="marquee-bar" aria-hidden="true">
+      <div class="marquee-track">
+        <span>★ NO LABELS · NO JUDGMENT · JUST PEOPLE</span>
+        <span>⚡ ZERO-LOG ANONYMOUS PROTOCOL</span>
+        <span>🌿 VENT OUT 1-ON-1 SAFE SPACE</span>
+        <span>💖 ATRIUM 7-QUESTION VIBE MATCHING</span>
+        <span>🛡️ VERIFIED USERS ONLY ACCESS</span>
+        <span>★ NO LABELS · NO JUDGMENT · JUST PEOPLE</span>
+        <span>⚡ ZERO-LOG ANONYMOUS PROTOCOL</span>
+        <span>🌿 VENT OUT 1-ON-1 SAFE SPACE</span>
+        <span>💖 ATRIUM 7-QUESTION VIBE MATCHING</span>
+        <span>🛡️ VERIFIED USERS ONLY ACCESS</span>
+      </div>
+    </div>
+
+    <!-- ═══ 4 APP REALMS SECTION ═══ -->
+    <section id="features" class="section container">
+      <div class="section-head reveal">
+        <span class="section-kicker">LEVEL SELECT // 04 CORE REALMS</span>
+        <h2 class="section-h2">BUILT LIKE AN UNDERGROUND CLUB.<br />ENGINEERED FOR ZERO PRESSURE.</h2>
+      </div>
+
+      <div class="realms-grid">
+        <article class="realm-card shadow-lime reveal">
+          <div class="realm-header">
+            <span class="realm-level">LVL 01</span>
+            <span class="realm-tag bg-lime">HOME FEED</span>
+          </div>
+          <h3>POST ANYTHING, STAY GREY</h3>
+          <p>
+            Share unfiltered confessions, midnight thoughts, polls, memes, and nested comment banter.
+            Your identity stays shielded behind your custom anonymous alias.
+          </p>
+          <ul class="realm-list">
+            <li>Anonymous threads &amp; nested replies</li>
+            <li>Interactive tag filters &amp; trending vibes</li>
+            <li>Zero real-name or personal identity leaks</li>
+          </ul>
+        </article>
+
+        <article class="realm-card shadow-mint reveal">
+          <div class="realm-header">
+            <span class="realm-level">LVL 02</span>
+            <span class="realm-tag bg-mint">VENT OUT</span>
+          </div>
+          <h3>SAY WHAT YOU CAN'T SAY ALOUD</h3>
+          <p>
+            Burnout, stress, or 3 AM overthinking? Connect 1-on-1 with an empathetic listener
+            who truly hears you without judgment or labels.
+          </p>
+          <ul class="realm-list">
+            <li>Mood modes: Share Freely, Talk, Feel Lighter</li>
+            <li>Real-time incoming chat alert banners</li>
+            <li>Memes, GIFs &amp; retro meme soundboard clips</li>
+          </ul>
+        </article>
+
+        <article class="realm-card shadow-pink reveal">
+          <div class="realm-header">
+            <span class="realm-level">LVL 03</span>
+            <span class="realm-tag bg-pink">ATRIUM</span>
+          </div>
+          <h3>MEET SOMEONE FOR REAL</h3>
+          <p>
+            Blind date with verified users driven by a 7-question personality survey. See your live
+            compatibility percentage before jumping into encrypted 1-on-1 chat.
+          </p>
+          <ul class="realm-list">
+            <li>Strict verified-user safety gate</li>
+            <li>7-question vibe compatibility algorithm</li>
+            <li>Direct link queue with real-time pairing</li>
+          </ul>
+        </article>
+
+        <article class="realm-card shadow-purple reveal">
+          <div class="realm-header">
+            <span class="realm-level">LVL 04</span>
+            <span class="realm-tag bg-purple">CUSTOM IDENTITY</span>
+          </div>
+          <h3>CUSTOMIZE YOUR NAMES &amp; VIBES</h3>
+          <p>
+            Now everyone can customize their own anonymous handle, bio, interests, and avatar —
+            including a searchable LGBTQ++ identity selector and real-time meme soundboard chats.
+          </p>
+          <ul class="realm-list">
+            <li>Pick or randomize your own custom fake name</li>
+            <li>Searchable LGBTQ++ gender &amp; vibe tags</li>
+            <li>Live message banners, GIFs &amp; custom sounds</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- ═══ VENT OUT ARTWORK SPOTLIGHT ═══ -->
+    <section id="vent-showcase" class="section container">
+      <div class="vent-spotlight reveal">
+        <div class="vent-spotlight-media">
+          <img src="./assets/vent_out_banner.png" alt="Need to Vent Out classical bust wearing headphones" />
+        </div>
+        <div class="vent-spotlight-copy">
+          <span class="tilt-pill tilt-mint">🌿 VENT OUT PHILOSOPHY</span>
+          <div class="torn-note-lg">
+            “it's okay to not be okay, and it's more than okay to talk about it.”
+          </div>
+          <p>
+            Everyone carries thoughts they can't post under their real profile. Vent Out gives you a safe,
+            encrypted stage to unload — backed by sound effects, GIFs, replies, and real-time message popups.
+          </p>
+          <div class="mood-chips-row">
+            <span class="mood-chip bg-yellow">🌀 Share Freely</span>
+            <span class="mood-chip bg-lilac">💬 Talk to Someone</span>
+            <span class="mood-chip bg-mint">💚 Feel Lighter</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ PLAYABLE RETRO MINI-GAME: VIBE CATCHER // ZERO-LOG DEFENDER ═══ -->
+    <section id="arcade" class="section container">
+      <div class="section-head reveal">
+        <span class="section-kicker">BONUS STAGE // PLAYABLE IN BROWSER</span>
+        <h2 class="section-h2">PLAY “ZERO-LOG DEFENDER”</h2>
+        <p class="section-sub">
+          Move your <code>@ANON</code> shield left/right (Arrow keys, A/D, or touch buttons) to catch
+          <strong>Vent Leaves</strong>, <strong>Atrium Hearts</strong> &amp; <strong>XP Coins</strong> — dodge
+          <strong>Identity Leaks</strong>!
+        </p>
+      </div>
+
+      <div class="arcade-cabinet reveal">
+        <div class="arcade-marquee">
+          <span>🕹️ TEST YOUR PATIENCE // HIGH-SCORE CHALLENGE</span>
+          <span class="arcade-coin-slot">1 CREDIT = FREE</span>
+        </div>
+
+        <div class="arcade-hud-bar">
+          <div>SCORE: <strong id="game-score" class="text-lime-ink">0000</strong></div>
+          <div>BEST: <strong id="game-best" class="text-yellow-ink">0000</strong></div>
+          <div>VIBE: <strong id="game-rank" class="text-pink-ink">INIT</strong></div>
+          <div>SHIELD: <strong id="game-lives">❤️❤️❤️</strong></div>
+        </div>
+
+        <div class="game-viewport">
+          <canvas id="vibe-game-canvas" width="760" height="340"></canvas>
+          <div id="game-overlay" class="game-overlay">
+            <p class="game-overlay-title" id="game-overlay-title">READY TO ENTER THE GRID?</p>
+            <p class="game-overlay-sub" id="game-overlay-sub">
+              Catch 💜 (+15 XP), 🌿 (+20 XP), ⚡ (+30 XP). Avoid 🚫 Label Leaks!
+            </p>
+            <button id="btn-game-start" class="nb-btn nb-btn-lime" type="button">
+              PRESS START ▶
+            </button>
+          </div>
+        </div>
+
+        <div class="arcade-deck">
+          <div class="touch-dpad">
+            <button id="btn-move-left" class="nb-btn nb-btn-dark" type="button" aria-label="Move Left">◀ LEFT</button>
+            <button id="btn-move-right" class="nb-btn nb-btn-dark" type="button" aria-label="Move Right">RIGHT ▶</button>
+          </div>
+          <p class="arcade-controls-hint">
+            KEYBOARD: <code>←</code> / <code>→</code> or <code>A</code> / <code>D</code> · POINTER / TOUCH SUPPORTED
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ VERIFICATION + DOWNLOAD + SUPPORT ═══ -->
+    <section id="download" class="section container">
+      <div class="cta-banner shadow-purple reveal">
+        <div class="cta-banner-left">
+          <span class="tilt-pill tilt-lime">🛡️ VERIFIED COMMUNITY</span>
+          <h2>READY TO DROP THE LABELS?</h2>
+          <p>
+            Open the GreyOut Web App or download for Android, verify your identity once, customize
+            your own anonymous alias, and step into a safer conversation layer for everyone.
+          </p>
+          <div class="cta-steps">
+            <span>01. Quick Verification</span>
+            <span>02. Custom Alias &amp; Vibe</span>
+            <span>03. Explore Feed, Vent &amp; Atrium</span>
+          </div>
+        </div>
+        <div class="cta-banner-right">
+          <a href="./auth.html" class="nb-btn nb-btn-lime nb-btn-lg" data-sfx="powerup">
+            SIGN IN / SIGN UP
+          </a>
+          <a
+            id="btn-download-app"
+            href="https://play.google.com/store/apps/details?id=com.greyout.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nb-btn nb-btn-pink"
+            data-sfx="coin"
+          >
+            DOWNLOAD
+          </a>
+          <a
+            id="btn-contact-support"
+            href="https://mail.google.com/mail/?view=cm&fs=1&to=support@greyout.app&su=GreyOut%20Support"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nb-btn nb-btn-dark"
+            data-sfx="coin"
+          >
+            CONTACT US
+          </a>
+          <p class="cta-version-note">v1.0.0 · Android &amp; iOS · Works in Safari, Chrome, Edge &amp; Firefox</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ FAQ SECTION (Matches Schema.org FAQPage) ═══ -->
+    <section id="faq" class="section container">
+      <div class="section-head reveal">
+        <span class="section-kicker">DECLASSIFIED // FAQ</span>
+        <h2 class="section-h2">FREQUENTLY ASKED QUESTIONS</h2>
+      </div>
+
+      <div class="faq-list reveal">
+        <details class="faq-item" open>
+          <summary>How does GreyOut keep my identity anonymous?</summary>
+          <p>
+            Verification only keeps bots and fake accounts out. Inside GreyOut you customize your own
+            anonymous handle, gender identity, and avatar — Feed posts, Vent Out sessions, and Atrium
+            chats never display your real name.
+          </p>
+        </details>
+        <details class="faq-item">
+          <summary>What makes Vent Out different from regular group chats?</summary>
+          <p>
+            Vent Out pairs you 1-on-1 with another verified user specifically to listen and support
+            without public exposure, judgment, or permanent social baggage.
+          </p>
+        </details>
+        <details class="faq-item">
+          <summary>How does Atrium calculate match compatibility?</summary>
+          <p>
+            Every verified Atrium member completes a 7-question personality and vibe survey for blind
+            dating with verified users. When two compatible users enter search or queue, GreyOut scores
+            their alignment and opens a direct anonymous chat link.
+          </p>
+        </details>
+        <details class="faq-item">
+          <summary>Need help or want to report a bug?</summary>
+          <p>
+            Open <strong>Settings → Support &amp; Contact Us</strong> inside the app or email
+            <a href="mailto:support@greyout.app" class="text-lime-ink">support@greyout.app</a>.
+          </p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <strong>grey/out</strong> — No labels. No judgment. Just people.
+      </div>
+      <div class="footer-meta">
+        <span>ZERO-LOG ANONYMOUS NODE</span>
+        <span>·</span>
+        <a href="mailto:support@greyout.app">support@greyout.app</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

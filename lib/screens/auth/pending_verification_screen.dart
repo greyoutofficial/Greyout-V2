@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../services/auth_service.dart';
+import '../../services/auth_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
 
@@ -231,7 +232,7 @@ class _PendingVerificationScreenState extends State<PendingVerificationScreen> {
                   const Text(' · '),
                   TextButton(
                     onPressed: () async {
-                      await FirebaseAuth.instance.signOut();
+                      await AuthService().signOut();
                       if (!mounted) return;
                       context.go('/auth');
                     },

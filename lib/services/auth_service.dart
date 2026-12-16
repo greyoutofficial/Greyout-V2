@@ -4,6 +4,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../models/user_model.dart';
 import 'notification_service.dart';
+import 'presence_service.dart';
 
 /// Mirrors: Firebase Auth logic from LoginFragment, SignupFragment, SplashActivity
 class AuthService {
@@ -411,6 +412,13 @@ class AuthService {
 
   /// Sign out
   Future<void> signOut() async {
+    final uid = _authInstance.currentUser?.uid;
+    await PresenceService().setInactive();
+    if (uid != null) {
+      try {
+        await _dbInstance.ref('Users').child(uid).child('fcmToken').remove();
+      } catch (_) {}
+    }
     if (!kIsWeb) {
       try {
         await _googleSignInInstance.signOut();

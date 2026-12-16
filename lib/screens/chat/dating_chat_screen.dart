@@ -351,8 +351,8 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
 
   /// Handles rich content inserted via soft keyboards (e.g., Gboard GIFs & stickers)
   Future<void> _handleKeyboardContentInserted(KeyboardInsertedContent content) async {
-    // 1. Direct Web URLs (e.g., Tenor / Giphy web links passed by IME)
-    if (content.uri.startsWith('http://') || content.uri.startsWith('https://')) {
+    // 1. Direct HTTPS Web URLs (e.g., Tenor / Giphy web links passed by IME)
+    if (content.uri.startsWith('https://')) {
       await _sendMessage(explicitContent: content.uri);
       return;
     }
@@ -424,8 +424,17 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
   }
 
   Future<void> _sendMessage({String? explicitContent}) async {
-    final text = explicitContent ?? _messageController.text.trim();
+    final text = (explicitContent ?? _messageController.text.trim());
     if (text.isEmpty) return;
+    if (text.length > 2000) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Message is too long (max 2000 characters).'),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
+      return;
+    }
     if (_isBlocked) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

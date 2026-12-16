@@ -18,12 +18,16 @@ void main() {
       expect(isAtriumGenderCompatible('Female', 'LGBTQ++'), isFalse);
       expect(isAtriumGenderCompatible('Female', 'NA'), isFalse);
 
-      // LGBTQ++ / Other respectfully pairs with LGBTQ++ / Other
-      expect(isAtriumGenderCompatible('LGBTQ++', 'LGBTQ++'), isTrue);
-      expect(isAtriumGenderCompatible('LGBTQ++', 'Other'), isTrue);
-      expect(isAtriumGenderCompatible('Other', 'LGBTQ++'), isTrue);
-      expect(isAtriumGenderCompatible('LGBTQ++', 'Male'), isFalse);
-      expect(isAtriumGenderCompatible('LGBTQ++', 'Female'), isFalse);
+      // LGBTQ+ specifications strictly pair within their own identity
+      for (final g in ['Lesbian', 'Gay', 'Bisexual', 'Transgender', 'Queer']) {
+        expect(isAtriumGenderCompatible(g, g), isTrue);
+        expect(isAtriumGenderCompatible(g, 'Male'), isFalse);
+        expect(isAtriumGenderCompatible(g, 'Female'), isFalse);
+        expect(isAtriumGenderCompatible(g, 'NA'), isFalse);
+      }
+      expect(isAtriumGenderCompatible('Gay', 'Lesbian'), isFalse);
+      expect(isAtriumGenderCompatible('Bisexual', 'Transgender'), isFalse);
+      expect(isAtriumGenderCompatible('Transgender', 'Queer'), isFalse);
 
       // NA pairs with NA
       expect(isAtriumGenderCompatible('NA', 'NA'), isTrue);

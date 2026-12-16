@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#7C3AED" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>Sign In &amp; Sign Up — GreyOut Web App</title>
+  <meta name="description" content="Sign in or create your GreyOut account to launch the GreyOut Web App." />
+  <link rel="icon" type="image/png" href="./assets/app_logo.png" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&family=Press+Start+2P&family=Space+Grotesk:wght@600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./styles.css" />
+  <style>
+    .auth-page-wrap {
+      position: relative;
+      z-index: 5;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: calc(18px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    }
+
+    .auth-topbar {
+      width: 100%;
+      max-width: 460px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+      gap: 10px;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 460px;
+      background: var(--card);
+      border: 3px solid #000000;
+      border-radius: 16px;
+      box-shadow: 7px 7px 0 var(--purple);
+      padding: 24px 22px;
+    }
+
+    .auth-brand-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .auth-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 10px;
+      border: 2.5px solid #000;
+      box-shadow: 3px 3px 0 var(--acid-lime);
+      object-fit: cover;
+      background: #000;
+    }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: var(--card-2);
+      border: 2.5px solid #000;
+      border-radius: 10px;
+      padding: 4px;
+      gap: 4px;
+      margin-bottom: 18px;
+    }
+
+    .auth-tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-sec);
+      font-family: 'Space Mono', monospace;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 11px 8px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .auth-tab-btn.active {
+      background: var(--acid-lime);
+      color: #000000;
+      border: 2px solid #000000;
+      box-shadow: 2px 2px 0 #000;
+    }
+
+    .auth-field {
+      margin-bottom: 13px;
+    }
+
+    .auth-field label {
+      display: block;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-sec);
+      margin-bottom: 6px;
+      letter-spacing: 0.5px;
+    }
+
+    .auth-field input {
+      width: 100%;
+      background: var(--surface);
+      color: var(--text);
+      border: 2px solid #000;
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-family: inherit;
+      font-size: 15px;
+      outline: none;
+    }
+
+    .auth-field input:focus {
+      border-color: var(--acid-lime);
+    }
+
+    .auth-row-between {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 14px;
+    }
+
+    .auth-link-btn {
+      background: none;
+      border: none;
+      color: var(--purple-light);
+      font-family: 'Space Mono', monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    html[data-theme="light"] .auth-link-btn {
+      color: var(--purple);
+    }
+
+    .auth-divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 16px 0;
+      font-family: 'Space Mono', monospace;
+      font-size: 11px;
+      color: var(--text-hint);
+    }
+
+    .auth-divider::before,
+    .auth-divider::after {
+      content: '';
+      flex: 1;
+      height: 1.5px;
+      background: #000;
+    }
+
+    .auth-error-box {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border: 2px solid #000;
+      border-radius: 8px;
+      background: rgba(255, 69, 58, 0.16);
+      color: #FF6B63;
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .auth-error-box.show { display: block; }
+
+    .auth-protocol-banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border: 2px solid #000;
+      border-radius: 8px;
+      background: var(--acid-yellow);
+      color: #000;
+      font-family: 'Space Mono', monospace;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    .auth-protocol-banner.show { display: block; }
+
+    @media (max-width: 768px) {
+      .auth-field input { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="crt-overlay" class="crt-overlay active" aria-hidden="true"></div>
+  <canvas id="retro-canvas" aria-hidden="true"></canvas>
+  <div id="pixel-toast" class="pixel-toast" role="status" aria-live="polite"></div>
+
+  <main class="auth-page-wrap">
+    <div class="auth-topbar">
+      <a href="./index.html" class="nb-btn nb-btn-dark btn-xs">← WEBSITE</a>
+      <div style="display:flex; gap:8px;">
+        <button id="btn-theme-toggle" class="ctrl-chip" type="button">🌗 THEME</button>
+        <a href="./webapp/index.html" class="nb-btn nb-btn-pink btn-xs">DIRECT WEBAPP ↗</a>
+      </div>
+    </div>
+
+    <section class="auth-card" aria-label="GreyOut Web App Authentication">
+      <div class="auth-brand-row">
+        <img src="./assets/app_logo.png" alt="GreyOut Logo" class="auth-logo" />
+        <div>
+          <div class="brand-title"><span class="text-purple">grey</span><span class="text-lime-ink">out</span></div>
+          <div class="brand-sub">PORTAL // LAUNCH REAL WEB APP</div>
+        </div>
+      </div>
+
+      <div id="protocol-warning" class="auth-protocol-banner">
+        <div>
+          You opened <code>auth.html</code> via <code>file://</code>. Browser security blocks Firebase login &amp; Flutter WebApp loading over <code>file://</code>.
+        </div>
+        <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <a href="http://localhost:8080/auth.html" class="nb-btn nb-btn-dark btn-xs">OPEN HTTP://LOCALHOST:8080 ↗</a>
+          <span>or double-click <code>START_GREYOUT_WEBSITE.bat</code></span>
+        </div>
+      </div>
+
+      <div class="auth-tabs" role="tablist">
+        <button id="tab-login" class="auth-tab-btn active" type="button" role="tab" aria-selected="true">LOGIN</button>
+        <button id="tab-signup" class="auth-tab-btn" type="button" role="tab" aria-selected="false">SIGN UP</button>
+      </div>
+
+      <div id="auth-error" class="auth-error-box" role="alert"></div>
+
+      <form id="auth-form">
+        <div id="field-name-wrap" class="auth-field" style="display:none;">
+          <label for="auth-name">FULL NAME</label>
+          <input id="auth-name" type="text" autocomplete="name" placeholder="Your full name" />
+        </div>
+
+        <div class="auth-field">
+          <label for="auth-email">EMAIL ADDRESS</label>
+          <input id="auth-email" type="email" autocomplete="email" required placeholder="you@example.com" />
+        </div>
+
+        <div class="auth-field">
+          <label for="auth-password">PASSWORD</label>
+          <input id="auth-password" type="password" autocomplete="current-password" required placeholder="••••••••" />
+        </div>
+
+        <div id="field-confirm-wrap" class="auth-field" style="display:none;">
+          <label for="auth-confirm">CONFIRM PASSWORD</label>
+          <input id="auth-confirm" type="password" autocomplete="new-password" placeholder="Re-enter password" />
+        </div>
+
+        <div class="auth-row-between" id="forgot-row">
+          <button id="btn-forgot" class="auth-link-btn" type="button">Forgot Password?</button>
+        </div>
+
+        <button id="btn-submit-auth" class="nb-btn nb-btn-lime" type="submit" style="width:100%;">
+          SIGN IN &amp; ENTER WEBAPP →
+        </button>
+      </form>
+
+      <div class="auth-divider">OR CONTINUE WITH</div>
+
+      <button id="btn-google-auth" class="nb-btn nb-btn-dark" type="button" style="width:100%; margin-bottom:10px;">
+        🔵 CONTINUE WITH GOOGLE
+      </button>
+
+      <a href="./webapp/index.html" class="nb-btn nb-btn-ghost" style="width:100%; font-size:12px;">
+        ALREADY SIGNED IN / EXPLORE IN WEBAPP →
+      </a>
+    </section>
+  </main>
+
+  <!-- Firebase Web SDK (Compat) connected to database3-363d2 -->
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <script src="./auth.js"></script>
+</body>
+</html>

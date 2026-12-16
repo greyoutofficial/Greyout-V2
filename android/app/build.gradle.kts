@@ -38,11 +38,20 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // Do not sign release builds with the debug keystore.
+            // Configure android/key.properties for production release signing.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+    }
+
+    packaging {
+        jniLibs {
+            keepDebugSymbols.add("**/libdatastore_shared_counter.so")
         }
     }
 }

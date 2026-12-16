@@ -17,6 +17,7 @@
   <base href="/webapp/">
 
   <meta charset="UTF-8">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
   <meta name="description" content="GreyOut Web App — No seniors. No juniors. No labels. Just people.">
@@ -206,6 +207,8 @@
 
       setTimeout(function () {
         if (popup.style.display === 'block') return;
+        // Only show fallback A2HS banner on mobile/touch devices so it never overlaps desktop UI
+        if (!isIos && !/Android|Mobi/i.test(ua)) return;
         desc.textContent = isIos
           ? 'Add GreyOut to your iPhone/iPad Home Screen for an app-like experience.'
           : 'Install GreyOut for instant full-screen access from your Home Screen.';

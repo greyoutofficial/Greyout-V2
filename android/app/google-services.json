@@ -13,7 +13,20 @@
           "package_name": "com.greyout.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "79917627013-8js1lb4f3qntbt8esj6l7cdc18tru55n.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.greyout.app",
+            "certificate_hash": "ca755165cb2542426d8a3d60a8682070d0ae4b1d"
+          }
+        },
+        {
+          "client_id": "79917627013-ng2esf90o6k8i5lca4b8uvud74hji5ov.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyAIQgBS3Li92p6JijGSefLmun5cGBoEQlg"
@@ -21,7 +34,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "79917627013-ng2esf90o6k8i5lca4b8uvud74hji5ov.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

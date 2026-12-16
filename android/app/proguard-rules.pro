@@ -18,6 +18,9 @@
 # Workmanager & Notifications
 -keep class dev.fluttercommunity.workmanager.** { *; }
 -keep class com.dexterous.flutterlocalnotifications.** { *; }
+-keep class com.google.firebase.messaging.** { *; }
+-keep class com.google.firebase.iid.** { *; }
+-keepattributes *Annotation*
 
 # Google Sign In
 -keep class com.google.android.gms.auth.api.signin.** { *; }

@@ -801,7 +801,7 @@ class _GuidelinesScreenState extends State<GuidelinesScreen> {
             children: [
               _brutalistChip('⚙️', 'ENGINEERING', NB.electricPurple, Colors.white),
               const SizedBox(width: 8),
-              _brutalistChip('🌙', 'NIGHT OWL', NB.acidLime, NB.deepBlack),
+              _brutalistChip('🌙', 'NIGHT OWL', NB.electricPurple, Colors.white),
             ],
           ),
         ],

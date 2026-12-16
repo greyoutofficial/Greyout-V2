@@ -24,9 +24,20 @@ class _UploadDocumentScreenState extends State<UploadDocumentScreen> {
   bool _isUploading = false;
 
   Future<void> _pickImage() async {
-    final image = await _picker.pickImage(source: ImageSource.gallery);
+    final image = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 85,
+    );
     if (image != null) {
       final bytes = await image.readAsBytes();
+      if (bytes.length > CloudinaryService.maxUploadBytes) {
+        if (mounted) {
+          _showSnackBar('Document image must be smaller than 5 MB.');
+        }
+        return;
+      }
       setState(() {
         _selectedImage = image;
         _selectedImageBytes = bytes;

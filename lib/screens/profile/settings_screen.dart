@@ -7,6 +7,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_text_styles.dart';
 import '../../theme/nb_design_system.dart';
 import '../../theme/theme_mode_controller.dart';
+import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../services/shorebird_service.dart';
 
@@ -172,7 +173,7 @@ class SettingsScreen extends StatelessWidget {
                         color: AppColors.error,
                         accentColor: AppColors.error,
                         onTap: () async {
-                          await FirebaseAuth.instance.signOut();
+                          await AuthService().signOut();
                           if (context.mounted) context.go('/auth');
                         },
                       ),

@@ -72,7 +72,7 @@ class _SoundPickerSheetState extends State<SoundPickerSheet> {
       _isPlaying = true;
     });
     await _player.stop();
-    if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) {
+    if (path.startsWith('https://') || path.startsWith('data:')) {
       await _player.play(UrlSource(path));
     } else {
       await _player.play(AssetSource(path.replaceFirst('assets/', '')));

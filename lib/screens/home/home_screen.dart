@@ -351,11 +351,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 onTap: () => context.push('/session-history'),
                 child: Container(
                   width: 38,
-                  height: 22,
+                  height: 24,
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: NB.acidLime,
                     borderRadius: NB.radiusPill,
                     border: Border.all(color: NB.borderBlack, width: 2),
+                  ),
+                  child: const Icon(
+                    Icons.history_rounded,
+                    size: 14,
+                    color: NB.deepBlack,
                   ),
                 ),
               ),
