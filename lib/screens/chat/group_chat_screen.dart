@@ -471,9 +471,73 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           isMine: isMine,
           username: isMine ? null : msg.senderId,
           colorIndex: _getColorIndex(msg.senderId),
-          onLongPress: () => setState(() => _replyToMessage = msg),
+          onLongPress: () => _showGroupMessageActions(msg, isMine),
         );
       },
+    );
+  }
+
+  void _showGroupMessageActions(MessageModel msg, bool isMine) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        margin: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
+        decoration: NB.cardDecoration(
+          bg: NB.card,
+          borderColor: NB.borderBlack,
+          borderWidth: 2,
+          boxShadow: NB.shadowLg,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: NB.cardDecoration(
+                    bg: NB.electricPurple.withValues(alpha: 0.18),
+                    borderColor: NB.electricPurple,
+                    radius: NB.radiusSm,
+                  ),
+                  child: const Icon(Icons.reply_rounded, color: NB.electricPurple, size: 18),
+                ),
+                title: Text('Reply to Message', style: NB.heading(size: 15, color: NB.textPrimary)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _replyToMessage = msg);
+                },
+              ),
+              if (isMine && msg.messageId != null)
+                ListTile(
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: NB.cardDecoration(
+                      bg: NB.hotPink.withValues(alpha: 0.16),
+                      borderColor: NB.hotPink,
+                      radius: NB.radiusSm,
+                    ),
+                    child: const Icon(Icons.delete_outline_rounded, color: NB.hotPink, size: 18),
+                  ),
+                  title: Text('Delete Message', style: NB.heading(size: 15, color: NB.hotPink)),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    final msgId = msg.messageId!;
+                    setState(() => _messages.removeWhere((m) => m.messageId == msgId));
+                    try {
+                      await _groupMessagesRef.child(msgId).remove();
+                    } catch (_) {}
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

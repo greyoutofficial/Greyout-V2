@@ -430,6 +430,8 @@ class _VentOutScreenState extends State<VentOutScreen>
           for (final entry in merged.entries) {
             try {
               final sessionData = entry.value;
+              final deletedFor = sessionData['deletedFor'];
+              if (deletedFor is Map && deletedFor[_myUserId] == true) continue;
               final session = SessionModel.fromJson(sessionData);
               if (session.sessionId == null ||
                   !session.sessionId!.startsWith('vent_')) {
@@ -1284,6 +1286,25 @@ class _VentOutScreenState extends State<VentOutScreen>
                               shadow: NB.shadowSm,
                               onTap: () => _pingPeer(s),
                             ),
+                          const SizedBox(width: 8),
+                          NBPressable(
+                            onTap: () => _confirmDeleteHistorySession(s),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: NB.cardDecoration(
+                                bg: NB.hotPink.withValues(alpha: 0.14),
+                                borderColor: NB.hotPink,
+                                radius: NB.radiusSm,
+                                boxShadow: NB.shadowSm,
+                              ),
+                              child: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: NB.hotPink,
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),
@@ -1297,6 +1318,85 @@ class _VentOutScreenState extends State<VentOutScreen>
     ),
   );
 }
+
+  void _confirmDeleteHistorySession(SessionHistoryModel session) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: NB.cardDecoration(
+            bg: NB.card,
+            borderColor: NB.hotPink,
+            borderWidth: 2,
+            boxShadow: NB.shadowLg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: NB.cardDecoration(
+                      bg: NB.hotPink.withValues(alpha: 0.16),
+                      borderColor: NB.hotPink,
+                      radius: NB.radiusSm,
+                    ),
+                    child: const Icon(Icons.delete_outline_rounded, color: NB.hotPink, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Delete Chat?', style: NB.heading(size: 18, color: NB.textPrimary)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Remove your chat with ${session.peerName ?? 'Anonymous'} from Vent Out history?',
+                style: NB.caption(size: 13, color: NB.textSecondary),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text('Cancel', style: NB.label(color: NB.textSecondary)),
+                  ),
+                  const SizedBox(width: 8),
+                  NBButton(
+                    label: 'Delete',
+                    bg: NB.hotPink,
+                    textColor: Colors.white,
+                    height: 38,
+                    width: 96,
+                    shadow: NB.shadowSm,
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      final uid = _myUserId;
+                      if (uid == null) return;
+                      setState(() {
+                        _historySessions.removeWhere((x) => x.sessionId == session.sessionId);
+                        _cachedVentSessions?.removeWhere((x) => x.sessionId == session.sessionId);
+                      });
+                      try {
+                        await _fbDb
+                            .ref('Sessions/${session.sessionId}/deletedFor/$uid')
+                            .set(true);
+                      } catch (_) {}
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _buildEmptyHistoryState() {
     return Center(

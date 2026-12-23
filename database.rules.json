@@ -127,10 +127,15 @@
             ".write": "auth != null && (auth.uid === $participantUid || auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
           }
         },
+        "deletedFor": {
+          "$participantUid": {
+            ".write": "auth != null && (auth.uid === $participantUid || auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+          }
+        },
         "messages": {
           ".indexOn": ["time", "timestamp"],
           "$msgId": {
-            ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || (!data.exists() && (data.parent().parent().child('sessionInitiatorId').val() === auth.uid || data.parent().parent().child('receiverId').val() === auth.uid || data.parent().parent().child('members/0').val() === auth.uid || data.parent().parent().child('members/1').val() === auth.uid)))",
+            ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true || ((!data.exists() || !newData.exists()) && (data.parent().parent().child('sessionInitiatorId').val() === auth.uid || data.parent().parent().child('receiverId').val() === auth.uid || data.parent().parent().child('members/0').val() === auth.uid || data.parent().parent().child('members/1').val() === auth.uid)))",
             "messageString": {
               ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 2000"
             }

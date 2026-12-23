@@ -583,9 +583,7 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
                               isMine: isMine,
                               username: isMine ? null : _partnerName,
                               colorIndex: isMine ? 0 : 1,
-                              onLongPress: () {
-                                setState(() => _replyToMessage = msg);
-                              },
+                              onLongPress: () => _showMessageActions(msg, isMine),
                             );
                           },
                         ),
@@ -598,6 +596,170 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
         ),
       ),
     );
+  }
+
+  void _showMessageActions(MessageModel msg, bool isMine) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        margin: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(16),
+        decoration: NB.cardDecoration(
+          bg: NB.card,
+          borderColor: NB.borderBlack,
+          borderWidth: 2,
+          boxShadow: NB.shadowLg,
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: Container(
+                  width: 36,
+                  height: 36,
+                  decoration: NB.cardDecoration(
+                    bg: NB.electricPurple.withValues(alpha: 0.18),
+                    borderColor: NB.electricPurple,
+                    radius: NB.radiusSm,
+                  ),
+                  child: const Icon(Icons.reply_rounded, color: NB.electricPurple, size: 18),
+                ),
+                title: Text('Reply to Message', style: NB.heading(size: 15, color: NB.textPrimary)),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  setState(() => _replyToMessage = msg);
+                },
+              ),
+              if (isMine && msg.messageId != null)
+                ListTile(
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: NB.cardDecoration(
+                      bg: NB.hotPink.withValues(alpha: 0.16),
+                      borderColor: NB.hotPink,
+                      radius: NB.radiusSm,
+                    ),
+                    child: const Icon(Icons.delete_outline_rounded, color: NB.hotPink, size: 18),
+                  ),
+                  title: Text('Delete Message', style: NB.heading(size: 15, color: NB.hotPink)),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await _deleteMessage(msg);
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteMessage(MessageModel msg) async {
+    final msgId = msg.messageId;
+    if (msgId == null || msgId.isEmpty) return;
+    setState(() {
+      _messages.removeWhere((m) => m.messageId == msgId);
+      _loadedMessageIds.remove(msgId);
+    });
+    try {
+      await _messagesRef.child(msgId).remove();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete message: $e')),
+        );
+      }
+    }
+  }
+
+  void _confirmDeleteChat() {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(22),
+          decoration: NB.cardDecoration(
+            bg: NB.card,
+            borderColor: NB.hotPink,
+            borderWidth: 2,
+            boxShadow: NB.shadowLg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: NB.cardDecoration(
+                      bg: NB.hotPink.withValues(alpha: 0.16),
+                      borderColor: NB.hotPink,
+                      radius: NB.radiusSm,
+                    ),
+                    child: const Icon(Icons.delete_outline_rounded, color: NB.hotPink, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Delete Chat?', style: NB.heading(size: 18, color: NB.textPrimary)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'This will remove your conversation with $_partnerName from your chat history.',
+                style: NB.caption(size: 13, color: NB.textSecondary),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text('Cancel', style: NB.label(color: NB.textSecondary)),
+                  ),
+                  const SizedBox(width: 8),
+                  NBButton(
+                    label: 'Delete',
+                    bg: NB.hotPink,
+                    textColor: Colors.white,
+                    height: 38,
+                    width: 96,
+                    shadow: NB.shadowSm,
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      await _deleteChat();
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _deleteChat() async {
+    final uid = _myUserId;
+    if (uid == null) return;
+    try {
+      await _fbDb
+          .ref('Sessions/${widget.sessionId}/deletedFor/$uid')
+          .set(true);
+      if (mounted) _handleLeaveChat();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete chat: $e')),
+        );
+      }
+    }
   }
 
   void _handleLeaveChat() {
@@ -700,6 +862,7 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
                 onSelected: (value) {
                   if (value == 'report') _showReportUserDialog();
                   if (value == 'rate') _showRatingSheet();
+                  if (value == 'delete_chat') _confirmDeleteChat();
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(
@@ -716,6 +879,14 @@ class _DatingChatScreenState extends State<DatingChatScreen> {
                       Icon(Icons.flag_outlined, size: 18, color: AppColors.error),
                       const SizedBox(width: 8),
                       Text('Report User', style: NB.label(color: AppColors.error)),
+                    ]),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete_chat',
+                    child: Row(children: [
+                      const Icon(Icons.delete_outline_rounded, size: 18, color: NB.hotPink),
+                      const SizedBox(width: 8),
+                      Text('Delete Chat', style: NB.label(color: NB.hotPink)),
                     ]),
                   ),
                 ],
