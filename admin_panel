@@ -2975,7 +2975,7 @@ const App = {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 55000);
 
-        const fcmRes = await fetch('https://amygz-flutter.onrender.com/api/notify/broadcast', {
+        const fcmRes = await fetch('https://greyout-notifications.onrender.com/api/notify/broadcast', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

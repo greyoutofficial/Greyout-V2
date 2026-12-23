@@ -15,6 +15,7 @@ import '../../services/database_service.dart';
 import '../../services/session_manager.dart';
 import '../../services/fcm_sender_service.dart';
 import '../../services/logs_service.dart';
+import '../../services/presence_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
 import '../../services/auth_service.dart';
@@ -501,10 +502,22 @@ class _VentOutScreenState extends State<VentOutScreen>
         .whereType<String>()
         .toSet();
     for (final id in peerIds) {
-      final sub = _fbDb.ref('Users').child(id).child('isActive').onValue.listen(
+      final sub = _fbDb.ref('Users').child(id).onValue.listen(
         (event) {
           if (!mounted) return;
-          setState(() => _peerOnlineStatus[id] = event.snapshot.value == true);
+          bool online = false;
+          if (event.snapshot.exists && event.snapshot.value is Map) {
+            final map = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
+            final isActive = map['isActive'] == true;
+            final lastSeen = map['lastSeen'] is int
+                ? map['lastSeen'] as int
+                : int.tryParse(map['lastSeen']?.toString() ?? '');
+            online = PresenceService.isUserOnline(
+              isActive: isActive,
+              lastSeen: lastSeen,
+            );
+          }
+          setState(() => _peerOnlineStatus[id] = online);
         },
         onError: (_) {},
       );

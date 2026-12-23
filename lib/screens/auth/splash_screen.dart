@@ -135,12 +135,12 @@ class _SplashScreenState extends State<SplashScreen> {
                           children: [
                             Text(
                               'grey',
-                              style: NB.display(size: 64, color: Colors.white)
+                              style: NB.display(size: 64, color: NB.textPrimary)
                                   .copyWith(letterSpacing: 1.5, height: 0.9),
                             ),
                             Text(
                               'out',
-                              style: NB.display(size: 64, color: NB.acidLime)
+                              style: NB.display(size: 64, color: NB.accentLimeInk)
                                   .copyWith(letterSpacing: 1.5, height: 0.9),
                             ),
                             const SizedBox(height: 16),
@@ -204,7 +204,7 @@ class _SplashScreenState extends State<SplashScreen> {
                           child: LinearProgressIndicator(
                             backgroundColor: NB.surfaceContainer,
                             valueColor:
-                                const AlwaysStoppedAnimation<Color>(NB.acidLime),
+                                AlwaysStoppedAnimation<Color>(NB.accentLimeInk),
                           ),
                         ),
                       ),

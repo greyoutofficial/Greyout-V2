@@ -12,6 +12,7 @@ import '../../models/atrium_survey_model.dart';
 import '../../services/database_service.dart';
 import '../../services/session_manager.dart';
 import '../../services/logs_service.dart';
+import '../../services/presence_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
 
@@ -214,6 +215,7 @@ class _HeartScreenState extends State<HeartScreen>
           setState(() {
             _matchState = AtriumMatchState.queued;
           });
+          _fetchHistory();
           return;
         }
       }
@@ -2073,22 +2075,26 @@ class _HeartScreenState extends State<HeartScreen>
       final addedIds = <String>{};
 
       try {
+        Future<DataSnapshot?> safeQuery(Query q) async {
+          try {
+            return await q.get().timeout(const Duration(seconds: 8));
+          } catch (_) {
+            return null;
+          }
+        }
+
         final querySnaps = await Future.wait([
-          sessionsRef
-              .orderByChild('sessionInitiatorId')
-              .equalTo(_myUserId)
-              .get()
-              .timeout(const Duration(seconds: 8)),
-          sessionsRef
-              .orderByChild('receiverId')
-              .equalTo(_myUserId)
-              .get()
-              .timeout(const Duration(seconds: 8)),
+          safeQuery(sessionsRef.orderByChild('sessionInitiatorId').equalTo(_myUserId)),
+          safeQuery(sessionsRef.orderByChild('receiverId').equalTo(_myUserId)),
+          safeQuery(sessionsRef.orderByChild('members/0').equalTo(_myUserId)),
+          safeQuery(sessionsRef.orderByChild('members/1').equalTo(_myUserId)),
+          safeQuery(sessionsRef.orderByChild('user1Id').equalTo(_myUserId)),
+          safeQuery(sessionsRef.orderByChild('user2Id').equalTo(_myUserId)),
         ]);
 
         final mergedEntries = <String, Map<dynamic, dynamic>>{};
         for (final snapshot in querySnaps) {
-          if (snapshot.exists && snapshot.value != null) {
+          if (snapshot != null && snapshot.exists && snapshot.value != null) {
             final map = Map<dynamic, dynamic>.from(snapshot.value as Map);
             for (final entry in map.entries) {
               if (entry.value is Map) {
@@ -2104,12 +2110,14 @@ class _HeartScreenState extends State<HeartScreen>
             try {
               final sessionData = entry.value;
               final session = SessionModel.fromJson(sessionData);
+              session.sessionId ??= entry.key;
 
               // Filter ONLY sessions connected in Atrium
               final isAtrium = (session.sessionId != null &&
                       session.sessionId!.startsWith('heart_')) ||
                   session.category == 'HeartConnect' ||
-                  session.category == 'Atrium';
+                  session.category == 'Atrium' ||
+                  session.category == 'Atrium Direct';
               if (!isAtrium) continue;
 
               final isMember = (session.members != null && session.members!.contains(_myUserId)) ||
@@ -2193,10 +2201,22 @@ class _HeartScreenState extends State<HeartScreen>
         .toSet();
 
     for (final id in peerIds) {
-      final sub = _fbDb.ref('Users').child(id).child('isActive').onValue.listen((event) {
+      final sub = _fbDb.ref('Users').child(id).onValue.listen((event) {
         if (!mounted) return;
+        bool online = false;
+        if (event.snapshot.exists && event.snapshot.value is Map) {
+          final map = Map<dynamic, dynamic>.from(event.snapshot.value as Map);
+          final isActive = map['isActive'] == true;
+          final lastSeen = map['lastSeen'] is int
+              ? map['lastSeen'] as int
+              : int.tryParse(map['lastSeen']?.toString() ?? '');
+          online = PresenceService.isUserOnline(
+            isActive: isActive,
+            lastSeen: lastSeen,
+          );
+        }
         setState(() {
-          _peerOnlineStatus[id] = event.snapshot.value == true;
+          _peerOnlineStatus[id] = online;
         });
       }, onError: (_) {});
       _statusSubscriptions.add(sub);
@@ -2268,29 +2288,50 @@ class _HeartScreenState extends State<HeartScreen>
   }
 
   Widget _buildHistoryContent() {
-    if (_isLoadingHistory) {
+    if (_isLoadingHistory && _historySessions.isEmpty) {
       return const Center(
         child: CircularProgressIndicator(color: NB.electricPurple, strokeWidth: 2.5),
       );
     }
-    if (_historySessions.isEmpty) return _buildEmptyHistoryState();
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
-      itemCount: _historySessions.length,
-      itemBuilder: (context, index) {
-        final s = _historySessions[index];
-        final online = _peerOnlineStatus[s.receiverId] ?? false;
-        final isBlocked =
-            s.receiverId != null && _blockedUserIds.contains(s.receiverId);
-        final accentBarColor = isBlocked ? AppColors.error : NB.electricPurple;
+    if (_historySessions.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _fetchHistory,
+        color: NB.electricPurple,
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: SizedBox(
+            height: MediaQuery.of(context).size.height * 0.6,
+            child: _buildEmptyHistoryState(),
+          ),
+        ),
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _fetchHistory,
+      color: NB.electricPurple,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+        itemCount: _historySessions.length,
+        itemBuilder: (context, index) {
+          final s = _historySessions[index];
+          final online = _peerOnlineStatus[s.receiverId] ?? false;
+          final isBlocked =
+              s.receiverId != null && _blockedUserIds.contains(s.receiverId);
+          final accentBarColor = isBlocked ? AppColors.error : NB.electricPurple;
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: NBCard(
-            padding: EdgeInsets.zero,
-            borderColor: isBlocked ? AppColors.error : NB.borderBlack,
-            shadow: NB.shadowSm,
-            onTap: isBlocked ? null : () => context.push('/chat/${s.sessionId}'),
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: NBCard(
+              padding: EdgeInsets.zero,
+              borderColor: isBlocked ? AppColors.error : NB.borderBlack,
+              shadow: NB.shadowSm,
+              onTap: isBlocked
+                  ? null
+                  : () async {
+                      await context.push('/chat/${s.sessionId}');
+                      if (mounted) _fetchHistory();
+                    },
             child: IntrinsicHeight(
               child: Row(
                 children: [
@@ -2442,7 +2483,10 @@ class _HeartScreenState extends State<HeartScreen>
                               height: 36,
                               width: 96,
                               shadow: NB.shadowSm,
-                              onTap: () => context.push('/chat/${s.sessionId}'),
+                              onTap: () async {
+                                await context.push('/chat/${s.sessionId}');
+                                if (mounted) _fetchHistory();
+                              },
                             ),
                         ],
                       ),
@@ -2454,6 +2498,7 @@ class _HeartScreenState extends State<HeartScreen>
           ),
         );
       },
+    ),
     );
   }
 

@@ -16,7 +16,7 @@ class FcmSenderService {
   FcmSenderService._();
 
   /// Base URL of the notification server
-  static const String _baseUrl = 'https://amygz-flutter-wh9y.onrender.com';
+  static const String _baseUrl = 'https://greyout-notifications.onrender.com';
 
   // ─────────────────────────────────────────────────────────────────────────
   // PRIVATE HELPERS

@@ -12,6 +12,7 @@ import '../models/behaviour_rating_model.dart';
 import '../models/fcm_token_model.dart';
 import '../utils/rank_helper.dart';
 import 'fcm_sender_service.dart';
+import 'presence_service.dart';
 import 'simple_cache.dart';
 
 /// Details of a user's ban status, supporting automatic expiration.
@@ -774,7 +775,12 @@ class DatabaseService {
             Map<dynamic, dynamic>.from(entry.value as Map),
           );
           user.userId ??= entry.key.toString();
-          list.add(user);
+          if (PresenceService.isUserOnline(
+            isActive: user.isActive,
+            lastSeen: user.lastSeen,
+          )) {
+            list.add(user);
+          }
         } catch (_) {}
       }
     }
@@ -874,7 +880,11 @@ class DatabaseService {
           );
           user.userId ??= entry.key.toString();
           final anonName = user.anonymousName?.toLowerCase() ?? '';
-          if (user.isActive && anonName.contains(lowerQuery)) {
+          if (PresenceService.isUserOnline(
+                isActive: user.isActive,
+                lastSeen: user.lastSeen,
+              ) &&
+              anonName.contains(lowerQuery)) {
             list.add(user);
           }
         } catch (_) {}
