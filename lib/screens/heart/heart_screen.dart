@@ -15,6 +15,7 @@ import '../../services/logs_service.dart';
 import '../../services/presence_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
+import '../../widgets/sdui_renderer.dart';
 
 /// Atrium direct matching state
 enum AtriumMatchState {
@@ -1785,6 +1786,7 @@ class _HeartScreenState extends State<HeartScreen>
                     ],
                   ),
                 ),
+              const SduiSlot(placement: 'atrium_top'),
               Expanded(
                 child: switch (_matchState) {
                   AtriumMatchState.idle => _buildIdleUI(),

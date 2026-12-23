@@ -260,6 +260,28 @@
         ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)",
         ".write": "auth != null && auth.token.superAdmin === true"
       }
+    },
+    "RemoteConfig": {
+      "runtime": {
+        ".read": true,
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+      },
+      "featureFlags": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+      },
+      "sdui": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+      },
+      "assets": {
+        ".read": "auth != null",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+      },
+      "history": {
+        ".read": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)",
+        ".write": "auth != null && (auth.token.admin === true || auth.token.superAdmin === true || root.child('AdminPanel/admins').child(auth.uid).child('active').val() === true)"
+      }
     }
   }
 }

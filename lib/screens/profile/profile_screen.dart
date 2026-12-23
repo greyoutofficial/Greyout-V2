@@ -10,6 +10,7 @@ import '../../services/auth_service.dart';
 import '../../services/database_service.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
+import '../../widgets/sdui_renderer.dart';
 import '../../widgets/user_behaviour_rating_dialog.dart';
 
 class _P {
@@ -91,6 +92,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Column(
                   children: [
                     _buildHeader(),
+                    const SduiSlot(placement: 'profile_top'),
                     const SizedBox(height: 20),
                     _buildAvatar(),
                     const SizedBox(height: 16),

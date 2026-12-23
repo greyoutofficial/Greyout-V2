@@ -16,6 +16,7 @@ import '../../services/session_manager.dart';
 import '../../services/fcm_sender_service.dart';
 import '../../services/logs_service.dart';
 import '../../services/presence_service.dart';
+import '../../widgets/sdui_renderer.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/nb_design_system.dart';
 import '../../services/auth_service.dart';
@@ -879,6 +880,7 @@ class _VentOutScreenState extends State<VentOutScreen>
     return Column(
       children: [
         _buildHeader(),
+        const SduiSlot(placement: 'vent_top'),
         _buildTabs(),
         Expanded(
           child: _activeTab == 0
@@ -1847,36 +1849,50 @@ class _VentOutScreenState extends State<VentOutScreen>
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 3),
-                  Row(
-                    children: [
-                      Container(
-                        width: 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: isBlocked ? AppColors.error : NB.mintGreen,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        isBlocked ? 'blocked' : 'online now',
-                        style: NB.caption(
-                          size: 11,
-                          color: isBlocked ? AppColors.error : NB.mintGreen,
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                      if (!isBlocked && user.collegeName?.isNotEmpty == true) ...[
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            user.collegeName!,
-                            style: NB.caption(size: 11),
-                            overflow: TextOverflow.ellipsis,
+                  Builder(
+                    builder: (_) {
+                      final isOnline = PresenceService.isUserOnline(
+                        isActive: user.isActive,
+                        lastSeen: user.lastSeen,
+                      );
+                      final statusColor = isBlocked
+                          ? AppColors.error
+                          : (isOnline ? NB.mintGreen : NB.textSecondary);
+                      final statusText = isBlocked
+                          ? 'blocked'
+                          : (isOnline ? 'online now' : 'offline');
+                      return Row(
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: statusColor,
+                              shape: BoxShape.circle,
+                            ),
                           ),
-                        ),
-                      ],
-                    ],
+                          const SizedBox(width: 5),
+                          Text(
+                            statusText,
+                            style: NB.caption(
+                              size: 11,
+                              color: statusColor,
+                              weight: FontWeight.w700,
+                            ),
+                          ),
+                          if (!isBlocked && user.collegeName?.isNotEmpty == true) ...[
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                user.collegeName!,
+                                style: NB.caption(size: 11),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),

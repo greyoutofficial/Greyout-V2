@@ -30,8 +30,10 @@ class PresenceService {
     if (lastSeen == null || lastSeen <= 0) return false;
 
     final now = DateTime.now().millisecondsSinceEpoch;
-    final diffMs = (now - lastSeen).abs();
-    return diffMs <= (thresholdSeconds * 1000);
+    // Allow up to 60s forward clock skew, reject stale or far-future timestamps.
+    if (lastSeen > now + 60000) return false;
+    final ageMs = now - lastSeen;
+    return ageMs <= (thresholdSeconds * 1000);
   }
 
   void _ensureAuthListener() {

@@ -10,6 +10,10 @@ import 'services/logs_service.dart';
 import 'services/in_app_banner_service.dart';
 import 'services/notification_service.dart';
 import 'services/shorebird_service.dart';
+import 'services/remote_config_service.dart';
+import 'services/feature_flag_service.dart';
+import 'services/sdui_service.dart';
+import 'services/remote_asset_service.dart';
 import 'utils/sound_utils.dart';
 
 import 'package:workmanager/workmanager.dart';
@@ -54,6 +58,11 @@ void main() {
         LogsService().init();
         SoundUtils.initDynamicSounds();
         InAppBannerService().startListening();
+        // Remote management layers (Remote Config, Feature Flags, SDUI, Remote Assets)
+        unawaited(RemoteConfigService().init());
+        unawaited(FeatureFlagService().init());
+        unawaited(SduiService().init());
+        unawaited(RemoteAssetService().init());
       } catch (e) {
         debugPrint('Firebase initialization error: $e');
       }
@@ -88,7 +97,7 @@ void main() {
       }
 
       // 3. Shorebird Code Push OTA check (non-blocking background check on mobile release builds)
-      if (!kIsWeb && !kDebugMode) {
+      if (!kIsWeb && !kDebugMode && RemoteConfigService().shorebirdAutoCheckEnabled) {
         try {
           ShorebirdService().checkForUpdatesInBackground();
         } catch (e) {

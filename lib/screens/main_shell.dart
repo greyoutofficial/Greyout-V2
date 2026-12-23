@@ -10,6 +10,8 @@ import '../services/database_service.dart';
 import '../services/presence_service.dart';
 import '../services/notification_service.dart';
 import '../services/shorebird_service.dart';
+import '../services/remote_config_service.dart';
+import '../services/feature_flag_service.dart';
 import '../theme/app_colors.dart';
 import '../theme/nb_design_system.dart';
 import '../widgets/neo_brutalist_leaf_icon.dart';
@@ -119,7 +121,9 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         _recordDailyEntry();
         _trySetupPresence();
         NotificationService().syncFcmToken();
-        ShorebirdService().checkForUpdatesInBackground();
+        if (RemoteConfigService().shorebirdAutoCheckEnabled) {
+          ShorebirdService().checkForUpdatesInBackground();
+        }
         break;
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
@@ -160,12 +164,94 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _N.scaffoldBg,
-      // Theme-aware scaffold
-      extendBody: true,
-      body: widget.child,
-      bottomNavigationBar: _buildBottomNav(),
+    final selectedIndex = _calculateSelectedIndex(context);
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        RemoteConfigService().revision,
+        FeatureFlagService().revision,
+      ]),
+      builder: (context, _) {
+        final rc = RemoteConfigService();
+        final flags = FeatureFlagService();
+
+        Widget bodyContent = widget.child;
+        if (rc.maintenanceMode) {
+          bodyContent = _buildRemoteGateScreen(
+            icon: Icons.construction_rounded,
+            title: 'MAINTENANCE MODE',
+            message: rc.maintenanceMessage,
+            accent: NB.acidLime,
+          );
+        } else if (rc.isForceUpdateRequired) {
+          bodyContent = _buildRemoteGateScreen(
+            icon: Icons.system_update_rounded,
+            title: 'UPDATE REQUIRED',
+            message:
+                'Please update GreyOut to version ${rc.minSupportedVersion} or newer to continue.',
+            accent: NB.hotPink,
+          );
+        } else if ((selectedIndex == 0 && !flags.isHomeFeedEnabled) ||
+            (selectedIndex == 1 && !flags.isVentOutEnabled) ||
+            (selectedIndex == 2 && !flags.isAtriumEnabled)) {
+          bodyContent = _buildRemoteGateScreen(
+            icon: Icons.pause_circle_outline_rounded,
+            title: 'TEMPORARILY PAUSED',
+            message:
+                'This section is temporarily paused by GreyOut Operations. Check back soon!',
+            accent: NB.electricPurple,
+          );
+        }
+
+        return Scaffold(
+          backgroundColor: _N.scaffoldBg,
+          // Theme-aware scaffold
+          extendBody: true,
+          body: bodyContent,
+          bottomNavigationBar: _buildBottomNav(),
+        );
+      },
+    );
+  }
+
+  Widget _buildRemoteGateScreen({
+    required IconData icon,
+    required String title,
+    required String message,
+    required Color accent,
+  }) {
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: NB.cardDecoration(
+              bg: NB.card,
+              borderColor: accent,
+              borderWidth: 2,
+              boxShadow: NB.shadowLg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 46, color: accent),
+                const SizedBox(height: 14),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: NB.display(size: 20, color: NB.textPrimary),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: NB.caption(size: 13, color: NB.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
