@@ -30,11 +30,17 @@ class _B {
   ];
 }
 
-bool _isAudioAsset(String path) =>
-    SoundUtils.isAudioPath(path) || path.toLowerCase().contains('/sounds/');
+bool _isAudioAsset(String path) {
+  final lower = path.toLowerCase();
+  return SoundUtils.isAudioPath(path) ||
+      lower.contains('/sounds/') ||
+      lower.contains('/video/upload/') ||
+      SoundUtils.dynamicSounds.any((s) => s['path'] == path);
+}
 
 bool _isNetworkImageOrGif(String? str) {
   if (str == null || !str.startsWith('http')) return false;
+  if (_isAudioAsset(str)) return false;
   final lower = str.toLowerCase();
   return lower.contains('.gif') ||
       lower.contains('giphy.com') ||
@@ -241,22 +247,23 @@ class ChatBubble extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.end,
                   children: [
                     _buildReplyQuote(),
-                    if (message.messageString?.startsWith('assets/') == true)
-                      if (_isAudioAsset(message.messageString!))
-                        _AudioBubble(assetPath: message.messageString!)
-                      else
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.asset(
-                              message.messageString!,
-                              width: 220,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) => const Text('Image not found ⚠️'),
-                            ),
+                    if (message.messageString != null &&
+                        _isAudioAsset(message.messageString!))
+                      _AudioBubble(assetPath: message.messageString!)
+                    else if (message.messageString?.startsWith('assets/') == true)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.asset(
+                            message.messageString!,
+                            width: 220,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) =>
+                                const Text('Image not found ⚠️'),
                           ),
-                        )
+                        ),
+                      )
                     else if (_isNetworkImageOrGif(message.messageString))
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
@@ -350,22 +357,23 @@ class ChatBubble extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.end,
                       children: [
                         _buildReplyQuote(),
-                        if (message.messageString?.startsWith('assets/') == true)
-                          if (_isAudioAsset(message.messageString!))
-                            _AudioBubble(assetPath: message.messageString!)
-                          else
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 4),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: Image.asset(
-                                  message.messageString!,
-                                  width: 220,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stackTrace) => const Text('Image not found ⚠️'),
-                                ),
+                        if (message.messageString != null &&
+                            _isAudioAsset(message.messageString!))
+                          _AudioBubble(assetPath: message.messageString!)
+                        else if (message.messageString?.startsWith('assets/') == true)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.asset(
+                                message.messageString!,
+                                width: 220,
+                                fit: BoxFit.contain,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    const Text('Image not found ⚠️'),
                               ),
-                            )
+                            ),
+                          )
                         else if (_isNetworkImageOrGif(message.messageString))
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
